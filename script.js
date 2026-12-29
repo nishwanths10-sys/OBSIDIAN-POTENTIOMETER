@@ -130,9 +130,10 @@
     humGain: null,
     init() {
       if (this.ctx) return;
-      const AudioCtx = window.AudioContext || window.webkitAudioContext;
-      if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
+      try {
+        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+        if (!AudioCtx) return;
+        this.ctx = new AudioCtx();
       this.humOsc = this.ctx.createOscillator();
       this.humGain = this.ctx.createGain();
       this.humOsc.type = "triangle";
@@ -170,6 +171,9 @@
       this.bgmOsc.connect(this.bgmGain);
       this.bgmGain.connect(this.ctx.destination);
       this.bgmOsc.start();
+      } catch (e) {
+        this.ctx = null;
+      }
     },
     playJump() {
       if (!this.ctx || !this.enabled) return;
