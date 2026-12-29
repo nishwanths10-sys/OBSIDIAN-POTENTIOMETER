@@ -82,20 +82,24 @@
           <p class="subtitle">Choose your starting quarry depth.</p>
           <div class="level-grid" id="levelGrid">
             <button class="level-card active" data-stage="1" type="button">
-              <span class="level-name">Basalt Vein</span>
-              <span class="level-meta">Stage 1 · Standard</span>
+              <span class="level-name">1. Basalt Vein</span>
+              <span class="level-meta">Stage 1 · Starter</span>
+            </button>
+            <button class="level-card" data-stage="2" type="button">
+              <span class="level-name">2. Obsidian Shelf</span>
+              <span class="level-meta">Stage 2 · Dual Target</span>
             </button>
             <button class="level-card" data-stage="3" type="button">
-              <span class="level-name">Obsidian Shelf</span>
-              <span class="level-meta">Stage 3 · Brisk</span>
+              <span class="level-name">3. Shattered Glass</span>
+              <span class="level-meta">Stage 3 · Moving</span>
             </button>
             <button class="level-card" data-stage="5" type="button">
-              <span class="level-name">Magma Conduit</span>
-              <span class="level-meta">Stage 5 · Intense</span>
+              <span class="level-name">4. Magma Conduit</span>
+              <span class="level-meta">Stage 5 · 3 Motors</span>
             </button>
             <button class="level-card" data-stage="7" type="button">
-              <span class="level-name">Volcanic Core</span>
-              <span class="level-meta">Stage 7 · Extreme</span>
+              <span class="level-name">5. Volcanic Core</span>
+              <span class="level-meta">Stage 7 · Master</span>
             </button>
           </div>
           <div class="menu-footer">
@@ -136,7 +140,10 @@
               <input type="range" id="sensSlider" min="0.5" max="1.8" step="0.1" value="1.0" />
             </label>
           </div>
-          <button class="menu-btn back-btn" data-back="menuMain" type="button">BACK</button>
+          <div class="menu-footer">
+            <button id="resetProgressBtn" class="menu-btn" type="button">RESET PROGRESS</button>
+            <button class="menu-btn back-btn" data-back="menuMain" type="button">BACK</button>
+          </div>
         </div>
       </div>
     </div>

@@ -38,6 +38,7 @@
   const sfxToggle = document.getElementById("sfxToggle");
   const shakeToggle = document.getElementById("shakeToggle");
   const sensSlider = document.getElementById("sensSlider");
+  const resetProgressBtn = document.getElementById("resetProgressBtn");
 
   let selectedStartStage = 1;
   let screenShakeEnabled = true;
@@ -87,10 +88,40 @@
   const ARC_START = Math.PI * 0.75;
   const ARC_SWEEP = Math.PI * 1.5;
 
-  // Persistent best score
+  // Persistent best score & 5-level unlock progress
   const BEST_KEY = "obsidian_potentiometer_best_v1";
+  const PROGRESS_KEY = "obsidian_potentiometer_progress_v1";
   let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+  let unlockedMaxStage = Number(localStorage.getItem(PROGRESS_KEY) || 1);
   bestVal.textContent = bestScore.toLocaleString();
+
+  function refreshLevelCards() {
+    levelCards.forEach((card) => {
+      const reqStage = Number(card.dataset.stage) || 1;
+      const unlocked = unlockedMaxStage >= reqStage;
+      const completed = unlockedMaxStage > reqStage;
+      card.disabled = !unlocked;
+      card.style.opacity = unlocked ? "1" : "0.4";
+      card.style.cursor = unlocked ? "pointer" : "not-allowed";
+      const meta = card.querySelector(".level-meta");
+      if (meta) {
+        if (!card.dataset.baseMeta) card.dataset.baseMeta = meta.textContent;
+        meta.textContent = completed ? `${card.dataset.baseMeta} · ✓ COMPLETED` : card.dataset.baseMeta;
+      }
+    });
+  }
+  refreshLevelCards();
+
+  resetProgressBtn.addEventListener("click", () => {
+    bestScore = 0;
+    unlockedMaxStage = 1;
+    selectedStartStage = 1;
+    localStorage.removeItem(BEST_KEY);
+    localStorage.removeItem(PROGRESS_KEY);
+    bestVal.textContent = "0";
+    levelCards.forEach((c) => c.classList.toggle("active", c.dataset.stage === "1"));
+    refreshLevelCards();
+  });
 
   // Audio synthesizer (Web Audio API)
   const audio = {
@@ -1058,6 +1089,11 @@
     const newStage = selectedStartStage + Math.floor(state.score / 1200);
     if (newStage > state.stage) {
       state.stage = newStage;
+      if (state.stage > unlockedMaxStage) {
+        unlockedMaxStage = state.stage;
+        localStorage.setItem(PROGRESS_KEY, String(unlockedMaxStage));
+        refreshLevelCards();
+      }
       state.ripples.push({ r: radius * 0.6, alpha: 0.85, maxR: radius * 1.7, color: "#f5b041" });
       state.floatingTexts.push({
         x: cx,
