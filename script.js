@@ -591,6 +591,140 @@
       ctx.lineTo(width, y);
     }
     ctx.stroke();
+
+    drawQuarryEnvironment();
+  }
+
+  function drawQuarryEnvironment() {
+    const t = state.time;
+    const lavaTop = height - Math.max(44, height * 0.085);
+    const wallW = Math.max(36, Math.min(86, width * 0.075));
+
+    // 1. Volcanic Glass Walls (left & right faceted obsidian columns)
+    const drawGlassWall = (isLeft) => {
+      const x0 = isLeft ? 0 : width;
+      const dir = isLeft ? 1 : -1;
+
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x0, 0);
+      ctx.lineTo(x0 + dir * wallW, 0);
+      ctx.lineTo(x0 + dir * (wallW * 0.72), height * 0.28);
+      ctx.lineTo(x0 + dir * (wallW * 1.12), height * 0.54);
+      ctx.lineTo(x0 + dir * (wallW * 0.8), height * 0.82);
+      ctx.lineTo(x0 + dir * (wallW * 1.05), height);
+      ctx.lineTo(x0, height);
+      ctx.closePath();
+
+      const wallGrad = ctx.createLinearGradient(x0, 0, x0 + dir * wallW, 0);
+      wallGrad.addColorStop(0, "rgba(8, 10, 15, 0.96)");
+      wallGrad.addColorStop(0.7, "rgba(22, 28, 40, 0.82)");
+      wallGrad.addColorStop(1, "rgba(77, 226, 230, 0.14)");
+      ctx.fillStyle = wallGrad;
+      ctx.fill();
+
+      ctx.strokeStyle = "rgba(140, 220, 235, 0.24)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+
+      // Specular glass facet lines
+      ctx.beginPath();
+      ctx.moveTo(x0 + dir * (wallW * 0.35), height * 0.12);
+      ctx.lineTo(x0 + dir * (wallW * 0.72), height * 0.28);
+      ctx.lineTo(x0 + dir * (wallW * 0.42), height * 0.62);
+      ctx.strokeStyle = "rgba(255, 255, 255, 0.12)";
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    };
+
+    drawGlassWall(true);
+    drawGlassWall(false);
+
+    // 2. Rocky Platforms (Safe vs Dangerous Ledges)
+    const drawPlatform = (x, y, w, h, dangerous) => {
+      ctx.save();
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineTo(x + w - 8, y + h);
+      ctx.lineTo(x + 10, y + h * 0.88);
+      ctx.closePath();
+
+      const rockGrad = ctx.createLinearGradient(x, y, x, y + h);
+      rockGrad.addColorStop(0, dangerous ? "#2b1616" : "#1c202b");
+      rockGrad.addColorStop(1, "#090a0e");
+      ctx.fillStyle = rockGrad;
+      ctx.fill();
+
+      // Top ledge highlight: cyan/amber for safe, molten red-orange for dangerous
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + w, y);
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = dangerous ? "#ff5238" : "#4de2e6";
+      ctx.shadowColor = dangerous ? "#ff3b1f" : "#4de2e6";
+      ctx.shadowBlur = dangerous ? 12 : 8;
+      ctx.stroke();
+
+      // Molten cracks on dangerous ledges
+      if (dangerous) {
+        ctx.shadowBlur = 0;
+        ctx.beginPath();
+        ctx.moveTo(x + w * 0.25, y + 2);
+        ctx.lineTo(x + w * 0.35, y + h * 0.55);
+        ctx.lineTo(x + w * 0.55, y + h * 0.8);
+        ctx.strokeStyle = "rgba(255, 105, 50, 0.65)";
+        ctx.lineWidth = 1.4;
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+
+    const platW = Math.max(78, Math.min(145, width * 0.13));
+    // Safe platforms (upper-mid)
+    drawPlatform(wallW * 0.85, height * 0.34, platW, 22, false);
+    drawPlatform(width - wallW * 0.85 - platW, height * 0.34, platW, 22, false);
+
+    // Dangerous ledges (lower, closer to lava)
+    drawPlatform(wallW * 0.75, height * 0.68, platW * 1.1, 26, true);
+    drawPlatform(width - wallW * 0.75 - platW * 1.1, height * 0.68, platW * 1.1, 26, true);
+
+    // 3. Molten Lava Pool along the quarry floor
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(0, height);
+    ctx.lineTo(0, lavaTop);
+    const segments = 24;
+    for (let i = 0; i <= segments; i++) {
+      const lx = (width * i) / segments;
+      const wave = Math.sin(t * 2.4 + i * 0.65) * 4.5 + Math.cos(t * 1.5 - i * 0.4) * 2.5;
+      ctx.lineTo(lx, lavaTop + wave);
+    }
+    ctx.lineTo(width, height);
+    ctx.closePath();
+
+    const lavaGrad = ctx.createLinearGradient(0, lavaTop - 8, 0, height);
+    lavaGrad.addColorStop(0, "#ff9d3b");
+    lavaGrad.addColorStop(0.28, "#e04819");
+    lavaGrad.addColorStop(1, "#4a0c06");
+    ctx.fillStyle = lavaGrad;
+    ctx.shadowColor = "#ff551a";
+    ctx.shadowBlur = 24;
+    ctx.fill();
+
+    // Glowing lava surface crust line
+    ctx.beginPath();
+    for (let i = 0; i <= segments; i++) {
+      const lx = (width * i) / segments;
+      const wave = Math.sin(t * 2.4 + i * 0.65) * 4.5 + Math.cos(t * 1.5 - i * 0.4) * 2.5;
+      if (i === 0) ctx.moveTo(lx, lavaTop + wave);
+      else ctx.lineTo(lx, lavaTop + wave);
+    }
+    ctx.lineWidth = 2.5;
+    ctx.strokeStyle = "rgba(255, 220, 120, 0.85)";
+    ctx.stroke();
+    ctx.restore();
   }
 
   function drawPotentiometer() {
