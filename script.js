@@ -1608,7 +1608,7 @@
       ctx.restore();
     };
 
-    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+    const { platforms } = getQuarryPlatforms();
     for (const p of platforms) {
       drawPlatform(p.x, p.y, p.w, p.h, p.dangerous);
     }
