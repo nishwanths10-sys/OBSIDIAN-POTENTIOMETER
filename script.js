@@ -217,6 +217,17 @@
     bothActive: false,
   };
 
+  // Guided starter level state (active on Stage 1)
+  const starterGuide = {
+    active: true,
+    step: 1, // 1: move & jump, 2: tune potentiometer, 3: balance both motors, 4: complete
+    moved: false,
+    jumped: false,
+    tuned: false,
+    bothTimer: 0,
+    completed: false,
+  };
+
   // 2D Quarry Explorer (walking, jumping, gravity, ground detection)
   const player = {
     x: 0,
@@ -316,6 +327,13 @@
     state.floatingTexts = [];
     buildCracks();
     resetPlayer();
+    starterGuide.active = selectedStartStage === 1;
+    starterGuide.step = 1;
+    starterGuide.moved = false;
+    starterGuide.jumped = false;
+    starterGuide.tuned = false;
+    starterGuide.bothTimer = 0;
+    starterGuide.completed = false;
     updateHud();
   }
 
@@ -669,27 +687,34 @@
       audio.playStageUp();
     }
 
-    // Harmonic band difficulty scaling
-    state.targetWidth = Math.max(0.085, 0.23 - (state.stage - 1) * 0.018);
-    const maxSpeed = 0.16 + (state.stage - 1) * 0.045;
+    // Harmonic band difficulty scaling (calm quarry on guided starter level)
+    if (starterGuide.active && !starterGuide.completed) {
+      state.targetWidth = 0.26;
+      state.targetCenter = 0.5;
+      state.targetVel = 0;
+      state.heat = Math.min(state.heat, 0.35);
+    } else {
+      state.targetWidth = Math.max(0.085, 0.23 - (state.stage - 1) * 0.018);
+      const maxSpeed = 0.16 + (state.stage - 1) * 0.045;
 
-    state.nextShiftTimer -= dt;
-    if (state.nextShiftTimer <= 0) {
-      state.nextShiftTimer = Math.max(0.95, 2.5 - state.stage * 0.16) + Math.random() * 0.9;
-      const dir = Math.random() < 0.5 ? -1 : 1;
-      state.targetVel = dir * (maxSpeed * (0.65 + Math.random() * 0.55));
-    }
+      state.nextShiftTimer -= dt;
+      if (state.nextShiftTimer <= 0) {
+        state.nextShiftTimer = Math.max(0.95, 2.5 - state.stage * 0.16) + Math.random() * 0.9;
+        const dir = Math.random() < 0.5 ? -1 : 1;
+        state.targetVel = dir * (maxSpeed * (0.65 + Math.random() * 0.55));
+      }
 
-    state.targetCenter += state.targetVel * dt;
-    const half = state.targetWidth * 0.5;
-    const minC = half + 0.02;
-    const maxC = 1 - half - 0.02;
-    if (state.targetCenter < minC) {
-      state.targetCenter = minC;
-      state.targetVel = Math.abs(state.targetVel);
-    } else if (state.targetCenter > maxC) {
-      state.targetCenter = maxC;
-      state.targetVel = -Math.abs(state.targetVel);
+      state.targetCenter += state.targetVel * dt;
+      const half = state.targetWidth * 0.5;
+      const minC = half + 0.02;
+      const maxC = 1 - half - 0.02;
+      if (state.targetCenter < minC) {
+        state.targetCenter = minC;
+        state.targetVel = Math.abs(state.targetVel);
+      } else if (state.targetCenter > maxC) {
+        state.targetCenter = maxC;
+        state.targetVel = -Math.abs(state.targetVel);
+      }
     }
 
     // Check if dial needle is inside target harmonic band
@@ -709,6 +734,41 @@
     motors.b.spin += ((motors.b.active ? 9.5 : 0.6) - motors.b.spin) * Math.min(1, dt * 6);
     motors.a.angle += motors.a.spin * dt;
     motors.b.angle += motors.b.spin * dt;
+
+    // Guided starter level progression & completion condition
+    if (starterGuide.active && !starterGuide.completed) {
+      if (starterGuide.step === 1) {
+        if (Math.abs(player.vx) > 10) starterGuide.moved = true;
+        if (!player.grounded) starterGuide.jumped = true;
+        if (starterGuide.moved && starterGuide.jumped) starterGuide.step = 2;
+      } else if (starterGuide.step === 2) {
+        if (isDragging || isDraggingSlider || Math.abs(state.dialTarget - 0.5) > 0.02) {
+          starterGuide.tuned = true;
+        }
+        if (starterGuide.tuned && state.inBand) starterGuide.step = 3;
+      } else if (starterGuide.step === 3) {
+        if (motors.bothActive) {
+          starterGuide.bothTimer += dt;
+          if (starterGuide.bothTimer >= 3.0) {
+            starterGuide.completed = true;
+            starterGuide.step = 4;
+            state.score += 500;
+            state.stage = 2;
+            state.floatingTexts.push({
+              x: cx,
+              y: cy - radius * 0.45,
+              vy: -35,
+              text: "STARTER COMPLETE! +500",
+              color: "#4de2e6",
+              life: 1.6,
+            });
+            audio.playStageUp();
+          }
+        } else {
+          starterGuide.bothTimer = Math.max(0, starterGuide.bothTimer - dt * 0.5);
+        }
+      }
+    }
 
     if (state.inBand) {
       state.lockTime += dt;
@@ -1354,6 +1414,27 @@
     ctx.restore();
   }
 
+  function drawStarterGuide() {
+    if (state.mode !== "playing" || !starterGuide.active || starterGuide.completed) return;
+
+    let msg = "";
+    if (starterGuide.step === 1) {
+      msg = "STEP 1/3: Walk & Jump using WASD or Arrow Keys";
+    } else if (starterGuide.step === 2) {
+      msg = "STEP 2/3: Drag the Dial or Vitric Slider to tune voltage";
+    } else if (starterGuide.step === 3) {
+      const pct = Math.min(100, Math.round((starterGuide.bothTimer / 3.0) * 100));
+      msg = `STEP 3/3: Keep BOTH Motors Active (4.6V–7.4V) · ${pct}%`;
+    }
+
+    ctx.save();
+    ctx.font = "700 12px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillStyle = "#f5b041";
+    ctx.fillText(msg, cx, 134);
+    ctx.restore();
+  }
+
   function drawPlayer() {
     if (state.mode !== "playing") return;
     ctx.save();
@@ -1388,6 +1469,7 @@
     drawMotors();
     drawPotentiometer();
     drawVitricPotentiometer();
+    drawStarterGuide();
     drawPlayer();
     drawHeatBar();
     drawEffects();
