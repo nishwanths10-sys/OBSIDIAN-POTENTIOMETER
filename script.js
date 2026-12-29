@@ -800,6 +800,8 @@
     resetGame();
   }
 
+  startBtn.disabled = false;
+  startBtn.style.pointerEvents = "auto";
   startBtn.addEventListener("click", startGame);
   playSelectedBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
