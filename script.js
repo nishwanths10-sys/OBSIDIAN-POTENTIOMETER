@@ -239,7 +239,9 @@
   const motors = {
     a: { voltage: 6.0, active: false, angle: 0, spin: 0 },
     b: { voltage: 6.0, active: false, angle: 0, spin: 0 },
+    c: { voltage: 6.0, active: false, angle: 0, spin: 0 },
     bothActive: false,
+    auxTrim: 0.5,
   };
 
   // Dynamic wind system & lightweight token
@@ -669,7 +671,7 @@
   });
 
   // Input state
-  const keys = { left: false, right: false, jump: false, down: false };
+  const keys = { left: false, right: false, jump: false, down: false, trimL: false, trimR: false };
   let isDragging = false;
   let isDraggingSlider = false;
 
@@ -811,6 +813,8 @@
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
     if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = true;
     if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = true;
+    if (e.key === "q" || e.key === "Q") keys.trimL = true;
+    if (e.key === "e" || e.key === "E") keys.trimR = true;
     if (e.code === "Space") {
       if (state.mode === "playing") {
         e.preventDefault();
@@ -828,6 +832,8 @@
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
     if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.code === "Space") keys.jump = false;
     if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = false;
+    if (e.key === "q" || e.key === "Q") keys.trimL = false;
+    if (e.key === "e" || e.key === "E") keys.trimR = false;
   });
 
   function updateHud() {
@@ -979,7 +985,13 @@
     const maxV = 7.4;
     motors.a.active = motors.a.voltage >= minV && motors.a.voltage <= maxV;
     motors.b.active = motors.b.voltage >= minV && motors.b.voltage <= maxV;
-    motors.bothActive = motors.a.active && motors.b.active;
+    if (keys.trimL) motors.auxTrim = clamp01(motors.auxTrim - 0.65 * dt);
+    if (keys.trimR) motors.auxTrim = clamp01(motors.auxTrim + 0.65 * dt);
+    motors.c.voltage = 12 * motors.auxTrim;
+    motors.c.active = motors.c.voltage >= minV && motors.c.voltage <= maxV;
+    motors.c.spin += ((motors.c.active ? 9.5 : 0.6) - motors.c.spin) * Math.min(1, dt * 6);
+    motors.c.angle += motors.c.spin * dt;
+    motors.bothActive = motors.a.active && motors.b.active && (state.stage < 5 || motors.c.active);
 
     motors.a.spin += ((motors.a.active ? 9.5 : 0.6) - motors.a.spin) * Math.min(1, dt * 6);
     motors.b.spin += ((motors.b.active ? 9.5 : 0.6) - motors.b.spin) * Math.min(1, dt * 6);
@@ -1519,6 +1531,9 @@
       { label: "MOTOR A", x: cx - offset, y: cy, m: motors.a },
       { label: "MOTOR B", x: cx + offset, y: cy, m: motors.b },
     ];
+    if (state.stage >= 5) {
+      list.push({ label: "MOTOR C (Q/E)", x: cx, y: cy - radius * 1.48, m: motors.c });
+    }
 
     for (const item of list) {
       const { label, x, y, m } = item;
