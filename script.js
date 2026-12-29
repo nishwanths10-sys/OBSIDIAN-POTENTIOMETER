@@ -800,6 +800,7 @@
     resetGame();
   }
 
+  window.startGame = startGame;
   startBtn.disabled = false;
   startBtn.style.pointerEvents = "auto";
   startBtn.addEventListener("click", startGame);
