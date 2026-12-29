@@ -94,6 +94,31 @@
       this.humOsc.connect(this.humGain);
       this.humGain.connect(this.ctx.destination);
       this.humOsc.start();
+
+      // Filtered noise for wind gusts
+      const bufSize = this.ctx.sampleRate * 2;
+      const noiseBuf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+      const data = noiseBuf.getChannelData(0);
+      for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+      const noise = this.ctx.createBufferSource();
+      noise.buffer = noiseBuf;
+      noise.loop = true;
+      const filter = this.ctx.createBiquadFilter();
+      filter.type = "bandpass";
+      filter.frequency.value = 420;
+      filter.Q.value = 1.4;
+      this.windGain = this.ctx.createGain();
+      this.windGain.gain.value = 0;
+      noise.connect(filter);
+      filter.connect(this.windGain);
+      this.windGain.connect(this.ctx.destination);
+      noise.start();
+    },
+    updateWind(active, strength) {
+      if (!this.ctx || !this.windGain) return;
+      const now = this.ctx.currentTime;
+      const vol = this.enabled && active ? strength * 0.045 : 0;
+      this.windGain.gain.setTargetAtTime(vol, now, 0.12);
     },
     updateHum(active, normValue, inBand, heat) {
       if (!this.ctx || !this.humGain) return;
@@ -217,6 +242,40 @@
     bothActive: false,
   };
 
+  // Dynamic wind system & lightweight token
+  const wind = {
+    dir: 1,
+    strength: 0,
+    targetStrength: 0,
+    gustTimer: 3.5,
+    streaks: [],
+  };
+
+  const token = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    r: 10,
+  };
+
+  function initWind() {
+    wind.streaks = [];
+    for (let i = 0; i < 18; i++) {
+      wind.streaks.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        len: 36 + Math.random() * 64,
+        speed: 180 + Math.random() * 220,
+        alpha: 0.08 + Math.random() * 0.16,
+      });
+    }
+    token.x = cx;
+    token.y = height * 0.52;
+    token.vx = 0;
+    token.vy = 0;
+  }
+  initWind();
   // Guided starter level state (active on Stage 1)
   const starterGuide = {
     active: true,
@@ -335,6 +394,48 @@
     starterGuide.bothTimer = 0;
     starterGuide.completed = false;
     updateHud();
+  }
+
+  function updateWindAndToken(dt) {
+    // Periodic wind gusts
+    wind.gustTimer -= dt;
+    if (wind.gustTimer <= 0) {
+      if (wind.targetStrength > 0.15) {
+        wind.targetStrength = 0.05;
+        wind.gustTimer = 2.8 + Math.random() * 2.5;
+      } else {
+        wind.dir = Math.random() < 0.5 ? -1 : 1;
+        wind.targetStrength = 0.45 + Math.random() * 0.55;
+        wind.gustTimer = 3.2 + Math.random() * 2.4;
+      }
+    }
+    wind.strength += (wind.targetStrength - wind.strength) * Math.min(1, dt * 2.2);
+    audio.updateWind(state.mode === "playing", wind.strength);
+
+    // Wind streak animation
+    for (const s of wind.streaks) {
+      s.x += wind.dir * (s.speed * (0.3 + wind.strength * 1.4)) * dt;
+      if (s.x > width + 80) s.x = -80;
+      if (s.x < -80) s.x = width + 80;
+    }
+
+    // Lightweight token affected by wind
+    const { wallW, lavaTop } = getQuarryPlatforms();
+    token.vx += wind.dir * wind.strength * 210 * dt;
+    token.vx *= 0.96;
+    token.vy = Math.sin(state.time * 2.6) * 18;
+    token.x += token.vx * dt;
+    token.y = Math.min(lavaTop - 28, Math.max(120, token.y + token.vy * dt));
+
+    const minX = wallW + token.r + 6;
+    const maxX = width - wallW - token.r - 6;
+    if (token.x < minX) {
+      token.x = minX;
+      token.vx *= -0.5;
+    } else if (token.x > maxX) {
+      token.x = maxX;
+      token.vx *= -0.5;
+    }
   }
 
   function updatePlayer(dt) {
@@ -667,6 +768,7 @@
     if (keys.right) state.dialTarget = clamp01(state.dialTarget + kbSpeed * dt);
 
     updatePlayer(dt);
+    updateWindAndToken(dt);
 
     // Smooth dial needle follow for tactile potentiometer weight
     state.dialValue += (state.dialTarget - state.dialValue) * Math.min(1, dt * 16);
@@ -813,6 +915,48 @@
     }
 
     updateHud();
+  }
+
+  function updateWindAndToken(dt) {
+    // Periodic wind gusts
+    wind.gustTimer -= dt;
+    if (wind.gustTimer <= 0) {
+      if (wind.targetStrength > 0.15) {
+        wind.targetStrength = 0.05;
+        wind.gustTimer = 2.8 + Math.random() * 2.5;
+      } else {
+        wind.dir = Math.random() < 0.5 ? -1 : 1;
+        wind.targetStrength = 0.45 + Math.random() * 0.55;
+        wind.gustTimer = 3.2 + Math.random() * 2.4;
+      }
+    }
+    wind.strength += (wind.targetStrength - wind.strength) * Math.min(1, dt * 2.2);
+    audio.updateWind(state.mode === "playing", wind.strength);
+
+    // Wind streak animation
+    for (const s of wind.streaks) {
+      s.x += wind.dir * (s.speed * (0.3 + wind.strength * 1.4)) * dt;
+      if (s.x > width + 80) s.x = -80;
+      if (s.x < -80) s.x = width + 80;
+    }
+
+    // Lightweight token affected by wind
+    const { wallW, lavaTop } = getQuarryPlatforms();
+    token.vx += wind.dir * wind.strength * 210 * dt;
+    token.vx *= 0.96;
+    token.vy = Math.sin(state.time * 2.6) * 18;
+    token.x += token.vx * dt;
+    token.y = Math.min(lavaTop - 28, Math.max(120, token.y + token.vy * dt));
+
+    const minX = wallW + token.r + 6;
+    const maxX = width - wallW - token.r - 6;
+    if (token.x < minX) {
+      token.x = minX;
+      token.vx *= -0.5;
+    } else if (token.x > maxX) {
+      token.x = maxX;
+      token.vx *= -0.5;
+    }
   }
 
   function updatePlayer(dt) {
@@ -1049,6 +1193,48 @@
       ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
       ctx.fill();
     }
+    ctx.restore();
+  }
+
+  function drawWindAndToken() {
+    // Wind animation streaks
+    if (wind.strength > 0.08) {
+      ctx.save();
+      ctx.lineWidth = 1.5;
+      for (const s of wind.streaks) {
+        ctx.strokeStyle = `rgba(180, 235, 255, ${s.alpha * wind.strength})`;
+        ctx.beginPath();
+        ctx.moveTo(s.x, s.y);
+        ctx.lineTo(s.x + wind.dir * s.len, s.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Lightweight token
+    if (state.mode === "playing") {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(token.x, token.y, token.r, 0, Math.PI * 2);
+      ctx.fillStyle = "rgba(77, 226, 230, 0.22)";
+      ctx.strokeStyle = "#4de2e6";
+      ctx.lineWidth = 2;
+      ctx.shadowColor = "#4de2e6";
+      ctx.shadowBlur = 10;
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Wind direction & strength indicator
+    ctx.save();
+    const arrow = wind.dir > 0 ? "→" : "←";
+    const pct = Math.round(wind.strength * 100);
+    const label = wind.strength > 0.35 ? `WIND ${arrow} ${pct}% (GUST)` : `WIND ${arrow} ${pct}% (CALM)`;
+    ctx.font = "700 10px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "right";
+    ctx.fillStyle = wind.strength > 0.35 ? "#4de2e6" : "#8b8f9c";
+    ctx.fillText(label, width - 24, 72);
     ctx.restore();
   }
 
@@ -1466,6 +1652,7 @@
     }
 
     drawBackground();
+    drawWindAndToken();
     drawMotors();
     drawPotentiometer();
     drawVitricPotentiometer();
