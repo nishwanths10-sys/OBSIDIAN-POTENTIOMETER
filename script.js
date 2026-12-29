@@ -1,0 +1,808 @@
+(() => {
+  const canvas = document.getElementById("gameCanvas");
+  const ctx = canvas.getContext("2d");
+
+  // HUD & UI elements
+  const scoreVal = document.getElementById("scoreVal");
+  const bestVal = document.getElementById("bestVal");
+  const stageVal = document.getElementById("stageVal");
+  const comboVal = document.getElementById("comboVal");
+  const muteBtn = document.getElementById("muteBtn");
+  const startOverlay = document.getElementById("startOverlay");
+  const gameOverOverlay = document.getElementById("gameOverOverlay");
+  const startBtn = document.getElementById("startBtn");
+  const restartBtn = document.getElementById("restartBtn");
+  const finalScoreEl = document.getElementById("finalScore");
+  const finalBestEl = document.getElementById("finalBest");
+  const finalStageEl = document.getElementById("finalStage");
+
+  // Dial arc geometry: 270 degrees from 135° to 405° (bottom-left to bottom-right)
+  const ARC_START = Math.PI * 0.75;
+  const ARC_SWEEP = Math.PI * 1.5;
+
+  // Persistent best score
+  const BEST_KEY = "obsidian_potentiometer_best_v1";
+  let bestScore = Number(localStorage.getItem(BEST_KEY) || 0);
+  bestVal.textContent = bestScore.toLocaleString();
+
+  // Audio synthesizer (Web Audio API)
+  const audio = {
+    ctx: null,
+    enabled: true,
+    humOsc: null,
+    humGain: null,
+    init() {
+      if (this.ctx) return;
+      const AudioCtx = window.AudioContext || window.webkitAudioContext;
+      if (!AudioCtx) return;
+      this.ctx = new AudioCtx();
+      this.humOsc = this.ctx.createOscillator();
+      this.humGain = this.ctx.createGain();
+      this.humOsc.type = "triangle";
+      this.humOsc.frequency.value = 90;
+      this.humGain.gain.value = 0;
+      this.humOsc.connect(this.humGain);
+      this.humGain.connect(this.ctx.destination);
+      this.humOsc.start();
+    },
+    updateHum(active, normValue, inBand, heat) {
+      if (!this.ctx || !this.humGain) return;
+      const now = this.ctx.currentTime;
+      if (!this.enabled || !active) {
+        this.humGain.gain.setTargetAtTime(0, now, 0.08);
+        return;
+      }
+      const freq = 65 + normValue * 160 + heat * 65;
+      const vol = inBand ? 0.025 : 0.04 + heat * 0.03;
+      this.humOsc.frequency.setTargetAtTime(freq, now, 0.05);
+      this.humGain.gain.setTargetAtTime(vol, now, 0.06);
+    },
+    playDischarge(combo) {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(280 + combo * 45, now);
+      osc.frequency.exponentialRampToValueAtTime(85, now + 0.22);
+      gain.gain.setValueAtTime(0.16, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.25);
+    },
+    playOverload() {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sawtooth";
+      osc.frequency.setValueAtTime(140, now);
+      osc.frequency.exponentialRampToValueAtTime(32, now + 0.55);
+      gain.gain.setValueAtTime(0.22, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.6);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.62);
+    },
+    playStageUp() {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      [440, 554.37, 659.25].forEach((freq, i) => {
+        const osc = this.ctx.createOscillator();
+        const gain = this.ctx.createGain();
+        osc.type = "triangle";
+        osc.frequency.setValueAtTime(freq, now + i * 0.06);
+        gain.gain.setValueAtTime(0.07, now + i * 0.06);
+        gain.gain.exponentialRampToValueAtTime(0.001, now + i * 0.06 + 0.22);
+        osc.connect(gain);
+        gain.connect(this.ctx.destination);
+        osc.start(now + i * 0.06);
+        osc.stop(now + i * 0.06 + 0.24);
+      });
+    },
+  };
+
+  muteBtn.addEventListener("click", () => {
+    audio.enabled = !audio.enabled;
+    muteBtn.textContent = audio.enabled ? "SFX ON" : "SFX OFF";
+    if (!audio.enabled) audio.updateHum(false, 0, false, 0);
+  });
+
+  // Viewport & sizing
+  let width = 0;
+  let height = 0;
+  let cx = 0;
+  let cy = 0;
+  let radius = 150;
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = window.innerWidth;
+    height = window.innerHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width * 0.5;
+    cy = height * 0.52;
+    radius = Math.max(105, Math.min(width, height) * 0.27);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Game state
+  const state = {
+    mode: "menu", // menu | playing | gameover
+    time: 0,
+    score: 0,
+    stage: 1,
+    combo: 1.0,
+    lockTime: 0,
+    dialValue: 0.5, // 0..1 controlled by player
+    dialTarget: 0.5,
+    targetCenter: 0.5, // 0..1 harmonic window center
+    targetVel: 0.14,
+    targetWidth: 0.22,
+    nextShiftTimer: 2.2,
+    heat: 0, // 0..1 thermal instability
+    charge: 0, // 0..1 dischargeable energy
+    inBand: false,
+    shake: 0,
+    flash: 0,
+    particles: [],
+    ripples: [],
+    floatingTexts: [],
+    cracks: [],
+  };
+
+  // Pre-generate obsidian fracture lines for visual character
+  function buildCracks() {
+    state.cracks = [];
+    const count = 9;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+      const pts = [];
+      let r = 0.22;
+      let a = angle;
+      while (r < 0.94) {
+        pts.push({ r, a });
+        r += 0.14 + Math.random() * 0.14;
+        a += (Math.random() - 0.5) * 0.28;
+      }
+      state.cracks.push(pts);
+    }
+  }
+  buildCracks();
+
+  function resetGame() {
+    state.mode = "playing";
+    state.score = 0;
+    state.stage = 1;
+    state.combo = 1.0;
+    state.lockTime = 0;
+    state.dialValue = 0.5;
+    state.dialTarget = 0.5;
+    state.targetCenter = 0.5;
+    state.targetVel = 0.14;
+    state.targetWidth = 0.22;
+    state.nextShiftTimer = 2.0;
+    state.heat = 0;
+    state.charge = 0;
+    state.inBand = true;
+    state.shake = 0;
+    state.flash = 0;
+    state.particles = [];
+    state.ripples = [];
+    state.floatingTexts = [];
+    buildCracks();
+    updateHud();
+  }
+
+  function startGame() {
+    audio.init();
+    if (audio.ctx && audio.ctx.state === "suspended") {
+      audio.ctx.resume();
+    }
+    startOverlay.classList.add("hidden");
+    gameOverOverlay.classList.add("hidden");
+    resetGame();
+  }
+
+  startBtn.addEventListener("click", startGame);
+  restartBtn.addEventListener("click", startGame);
+
+  // Input state
+  const keys = { left: false, right: false };
+  let isDragging = false;
+
+  function clamp01(v) {
+    return Math.max(0, Math.min(1, v));
+  }
+
+  function angleToValue(px, py) {
+    let a = Math.atan2(py - cy, px - cx);
+    // Normalize relative to ARC_START
+    let rel = a - ARC_START;
+    while (rel < 0) rel += Math.PI * 2;
+    while (rel >= Math.PI * 2) rel -= Math.PI * 2;
+    // Handle dead zone at bottom (between 1.5*PI and 2*PI)
+    if (rel > ARC_SWEEP) {
+      return rel - ARC_SWEEP < (Math.PI * 2 - ARC_SWEEP) * 0.5 ? 1 : 0;
+    }
+    return clamp01(rel / ARC_SWEEP);
+  }
+
+  function triggerDischarge() {
+    if (state.mode !== "playing") return;
+    if (state.charge < 0.35) return;
+
+    const power = state.charge;
+    const bonus = Math.round(250 * power * state.combo * (1 + (state.stage - 1) * 0.15));
+    state.score += bonus;
+    state.heat = Math.max(0, state.heat - 0.38 * power);
+    state.charge = 0;
+    state.flash = 0.55;
+    state.shake = Math.max(state.shake, 7 + power * 8);
+
+    state.ripples.push({ r: radius * 0.35, alpha: 0.9, maxR: radius * 1.65, color: "#4de2e6" });
+    state.floatingTexts.push({
+      x: cx,
+      y: cy - radius * 0.2,
+      vy: -55,
+      text: `+${bonus} SURGE`,
+      color: "#4de2e6",
+      life: 1.0,
+    });
+
+    for (let i = 0; i < 24; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const spd = 90 + Math.random() * 210;
+      state.particles.push({
+        x: cx + Math.cos(a) * radius * 0.25,
+        y: cy + Math.sin(a) * radius * 0.25,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd,
+        life: 0.55 + Math.random() * 0.35,
+        maxLife: 0.9,
+        size: 2 + Math.random() * 3.5,
+        color: Math.random() < 0.7 ? "#4de2e6" : "#f5b041",
+      });
+    }
+
+    audio.playDischarge(state.combo);
+  }
+
+  canvas.addEventListener("pointerdown", (e) => {
+    if (state.mode !== "playing") return;
+    audio.init();
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    const dist = Math.hypot(px - cx, py - cy);
+
+    if (dist < radius * 0.42 && state.charge >= 0.35) {
+      triggerDischarge();
+      return;
+    }
+
+    isDragging = true;
+    canvas.classList.add("dragging");
+    canvas.setPointerCapture(e.pointerId);
+    state.dialTarget = angleToValue(px, py);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    if (!isDragging || state.mode !== "playing") return;
+    const rect = canvas.getBoundingClientRect();
+    const px = e.clientX - rect.left;
+    const py = e.clientY - rect.top;
+    state.dialTarget = angleToValue(px, py);
+  });
+
+  function stopDrag() {
+    isDragging = false;
+    canvas.classList.remove("dragging");
+  }
+  canvas.addEventListener("pointerup", stopDrag);
+  canvas.addEventListener("pointercancel", stopDrag);
+
+  canvas.addEventListener(
+    "wheel",
+    (e) => {
+      if (state.mode !== "playing") return;
+      e.preventDefault();
+      state.dialTarget = clamp01(state.dialTarget - Math.sign(e.deltaY) * 0.032);
+    },
+    { passive: false }
+  );
+
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+    if (e.code === "Space") {
+      if (state.mode === "playing") {
+        e.preventDefault();
+        triggerDischarge();
+      } else if (state.mode === "menu" || state.mode === "gameover") {
+        e.preventDefault();
+        startGame();
+      }
+    }
+  });
+
+  window.addEventListener("keyup", (e) => {
+    if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
+    if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+  });
+
+  function updateHud() {
+    scoreVal.textContent = Math.floor(state.score).toLocaleString();
+    bestVal.textContent = Math.max(bestScore, Math.floor(state.score)).toLocaleString();
+    stageVal.textContent = state.stage;
+    comboVal.textContent = `${state.combo.toFixed(1)}x`;
+  }
+
+  function spawnArcSpark(normValue, color, count = 1) {
+    const a = ARC_START + normValue * ARC_SWEEP;
+    const x = cx + Math.cos(a) * (radius * 1.08);
+    const y = cy + Math.sin(a) * (radius * 1.08);
+    for (let i = 0; i < count; i++) {
+      const spread = a + (Math.random() - 0.5) * 1.1;
+      const spd = 40 + Math.random() * 120;
+      state.particles.push({
+        x,
+        y,
+        vx: Math.cos(spread) * spd,
+        vy: Math.sin(spread) * spd,
+        life: 0.28 + Math.random() * 0.25,
+        maxLife: 0.53,
+        size: 1.8 + Math.random() * 2.2,
+        color,
+      });
+    }
+  }
+
+  function update(dt) {
+    state.time += dt;
+
+    // Animate particles, ripples, floating texts even on game over
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= dt;
+      if (p.life <= 0) state.particles.splice(i, 1);
+    }
+
+    for (let i = state.ripples.length - 1; i >= 0; i--) {
+      const rp = state.ripples[i];
+      rp.r += (rp.maxR - rp.r) * Math.min(1, dt * 6.5);
+      rp.alpha -= dt * 1.8;
+      if (rp.alpha <= 0) state.ripples.splice(i, 1);
+    }
+
+    for (let i = state.floatingTexts.length - 1; i >= 0; i--) {
+      const ft = state.floatingTexts[i];
+      ft.y += ft.vy * dt;
+      ft.life -= dt * 0.9;
+      if (ft.life <= 0) state.floatingTexts.splice(i, 1);
+    }
+
+    state.shake = Math.max(0, state.shake - dt * 28);
+    state.flash = Math.max(0, state.flash - dt * 1.9);
+
+    if (state.mode !== "playing") {
+      // Gentle idle drift on menu
+      if (state.mode === "menu") {
+        state.dialValue = 0.5 + Math.sin(state.time * 0.6) * 0.22;
+        state.targetCenter = 0.5 + Math.sin(state.time * 0.38) * 0.26;
+      }
+      audio.updateHum(false, 0, false, 0);
+      return;
+    }
+
+    // Keyboard fine-tuning
+    const kbSpeed = 0.85;
+    if (keys.left) state.dialTarget = clamp01(state.dialTarget - kbSpeed * dt);
+    if (keys.right) state.dialTarget = clamp01(state.dialTarget + kbSpeed * dt);
+
+    // Smooth dial needle follow for tactile potentiometer weight
+    state.dialValue += (state.dialTarget - state.dialValue) * Math.min(1, dt * 16);
+
+    // Stage progression based on score
+    const newStage = 1 + Math.floor(state.score / 1200);
+    if (newStage > state.stage) {
+      state.stage = newStage;
+      state.ripples.push({ r: radius * 0.6, alpha: 0.85, maxR: radius * 1.7, color: "#f5b041" });
+      state.floatingTexts.push({
+        x: cx,
+        y: cy - radius * 0.35,
+        vy: -40,
+        text: `STAGE ${state.stage}`,
+        color: "#f5b041",
+        life: 1.25,
+      });
+      audio.playStageUp();
+    }
+
+    // Harmonic band difficulty scaling
+    state.targetWidth = Math.max(0.085, 0.23 - (state.stage - 1) * 0.018);
+    const maxSpeed = 0.16 + (state.stage - 1) * 0.045;
+
+    state.nextShiftTimer -= dt;
+    if (state.nextShiftTimer <= 0) {
+      state.nextShiftTimer = Math.max(0.95, 2.5 - state.stage * 0.16) + Math.random() * 0.9;
+      const dir = Math.random() < 0.5 ? -1 : 1;
+      state.targetVel = dir * (maxSpeed * (0.65 + Math.random() * 0.55));
+    }
+
+    state.targetCenter += state.targetVel * dt;
+    const half = state.targetWidth * 0.5;
+    const minC = half + 0.02;
+    const maxC = 1 - half - 0.02;
+    if (state.targetCenter < minC) {
+      state.targetCenter = minC;
+      state.targetVel = Math.abs(state.targetVel);
+    } else if (state.targetCenter > maxC) {
+      state.targetCenter = maxC;
+      state.targetVel = -Math.abs(state.targetVel);
+    }
+
+    // Check if dial needle is inside target harmonic band
+    const dist = Math.abs(state.dialValue - state.targetCenter);
+    state.inBand = dist <= half;
+
+    if (state.inBand) {
+      state.lockTime += dt;
+      state.combo = Math.min(5.0, 1.0 + Math.floor(state.lockTime / 1.5) * 0.5);
+      state.score += (55 + state.stage * 10) * state.combo * dt;
+      state.charge = Math.min(1, state.charge + (0.19 + state.combo * 0.02) * dt);
+      state.heat = Math.max(0, state.heat - 0.14 * dt);
+
+      if (Math.random() < 0.35) {
+        spawnArcSpark(state.dialValue, "#4de2e6", 1);
+      }
+    } else {
+      state.lockTime = 0;
+      state.combo = Math.max(1.0, state.combo - 0.45 * dt);
+      const missFactor = clamp01((dist - half) / 0.35);
+      state.heat = Math.min(1, state.heat + (0.17 + missFactor * 0.25 + state.stage * 0.015) * dt);
+      state.shake = Math.max(state.shake, state.heat * 3.5);
+
+      if (Math.random() < 0.55) {
+        spawnArcSpark(state.dialValue, Math.random() < 0.5 ? "#ff5c4d" : "#f5b041", 1);
+      }
+    }
+
+    audio.updateHum(true, state.dialValue, state.inBand, state.heat);
+
+    // Overload check
+    if (state.heat >= 1) {
+      state.mode = "gameover";
+      state.heat = 1;
+      state.shake = 18;
+      state.flash = 0.85;
+      if (Math.floor(state.score) > bestScore) {
+        bestScore = Math.floor(state.score);
+        localStorage.setItem(BEST_KEY, String(bestScore));
+      }
+      finalScoreEl.textContent = Math.floor(state.score).toLocaleString();
+      finalBestEl.textContent = bestScore.toLocaleString();
+      finalStageEl.textContent = String(state.stage);
+      gameOverOverlay.classList.remove("hidden");
+      audio.playOverload();
+      spawnArcSpark(state.dialValue, "#ff4d4d", 24);
+    }
+
+    updateHud();
+  }
+
+  function drawBackground() {
+    ctx.clearRect(0, 0, width, height);
+
+    // Subtle radial ambient glow
+    const glowColor =
+      state.heat > 0.65
+        ? `rgba(255, 70, 60, ${0.14 + state.heat * 0.14})`
+        : state.inBand
+        ? "rgba(77, 226, 230, 0.1)"
+        : "rgba(245, 176, 65, 0.08)";
+
+    const grad = ctx.createRadialGradient(cx, cy, radius * 0.25, cx, cy, radius * 2.2);
+    grad.addColorStop(0, glowColor);
+    grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, width, height);
+
+    // Subtle technical grid
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.025)";
+    ctx.lineWidth = 1;
+    const step = 48;
+    ctx.beginPath();
+    for (let x = (cx % step); x < width; x += step) {
+      ctx.moveTo(x, 0);
+      ctx.lineTo(x, height);
+    }
+    for (let y = (cy % step); y < height; y += step) {
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+    }
+    ctx.stroke();
+  }
+
+  function drawPotentiometer() {
+    const outerR = radius * 1.18;
+    const trackR = radius * 1.04;
+    const knobR = radius * 0.78;
+
+    // Outer brass/obsidian bezel ring
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, outerR, 0, Math.PI * 2);
+    const bezelGrad = ctx.createLinearGradient(cx - outerR, cy - outerR, cx + outerR, cy + outerR);
+    bezelGrad.addColorStop(0, "#242733");
+    bezelGrad.addColorStop(0.5, "#0d0e14");
+    bezelGrad.addColorStop(1, "#1c1f29");
+    ctx.fillStyle = bezelGrad;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = "rgba(245, 176, 65, 0.22)";
+    ctx.stroke();
+    ctx.restore();
+
+    // Scale tick marks
+    const ticks = 40;
+    for (let i = 0; i <= ticks; i++) {
+      const t = i / ticks;
+      const a = ARC_START + t * ARC_SWEEP;
+      const major = i % 5 === 0;
+      const r1 = trackR + (major ? 10 : 14);
+      const r2 = trackR + 22;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2);
+      ctx.lineWidth = major ? 2.2 : 1;
+      ctx.strokeStyle = major ? "rgba(245, 176, 65, 0.65)" : "rgba(255, 255, 255, 0.2)";
+      ctx.stroke();
+    }
+
+    // Track trough
+    ctx.beginPath();
+    ctx.arc(cx, cy, trackR, ARC_START, ARC_START + ARC_SWEEP);
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = "#08090d";
+    ctx.stroke();
+
+    // Target harmonic band
+    const bandStart = ARC_START + clamp01(state.targetCenter - state.targetWidth * 0.5) * ARC_SWEEP;
+    const bandEnd = ARC_START + clamp01(state.targetCenter + state.targetWidth * 0.5) * ARC_SWEEP;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, trackR, bandStart, bandEnd);
+    ctx.lineWidth = 14;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = state.inBand ? "#4de2e6" : "#f5b041";
+    ctx.shadowColor = state.inBand ? "#4de2e6" : "#f5b041";
+    ctx.shadowBlur = state.inBand ? 22 : 12;
+    ctx.stroke();
+    ctx.restore();
+
+    // Current dial position arc indicator
+    const dialAngle = ARC_START + state.dialValue * ARC_SWEEP;
+    const nx = cx + Math.cos(dialAngle) * trackR;
+    const ny = cy + Math.sin(dialAngle) * trackR;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(nx, ny, 8.5, 0, Math.PI * 2);
+    ctx.fillStyle = state.inBand ? "#eaffff" : "#ff6b57";
+    ctx.shadowColor = state.inBand ? "#4de2e6" : "#ff4d4d";
+    ctx.shadowBlur = 18;
+    ctx.fill();
+    ctx.restore();
+
+    // Main obsidian rotary knob
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, knobR, 0, Math.PI * 2);
+    const knobGrad = ctx.createRadialGradient(
+      cx - knobR * 0.3,
+      cy - knobR * 0.35,
+      knobR * 0.08,
+      cx,
+      cy,
+      knobR
+    );
+    knobGrad.addColorStop(0, "#343848");
+    knobGrad.addColorStop(0.42, "#14161e");
+    knobGrad.addColorStop(1, "#07080b");
+    ctx.fillStyle = knobGrad;
+    ctx.shadowColor = "rgba(0, 0, 0, 0.85)";
+    ctx.shadowBlur = 28;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle =
+      state.heat > 0.55
+        ? `rgba(255, 77, 77, ${0.45 + state.heat * 0.45})`
+        : "rgba(255, 255, 255, 0.09)";
+    ctx.stroke();
+    ctx.restore();
+
+    // Obsidian fracture glow lines (brighten with thermal heat)
+    if (state.heat > 0.08) {
+      ctx.save();
+      ctx.strokeStyle = `rgba(255, 92, 52, ${Math.min(0.85, state.heat * 0.95)})`;
+      ctx.lineWidth = 1.6;
+      ctx.shadowColor = "#ff4d2e";
+      ctx.shadowBlur = 10 * state.heat;
+      for (const pts of state.cracks) {
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          const px = cx + Math.cos(p.a + dialAngle * 0.35) * (knobR * p.r);
+          const py = cy + Math.sin(p.a + dialAngle * 0.35) * (knobR * p.r);
+          if (idx === 0) ctx.moveTo(px, py);
+          else ctx.lineTo(px, py);
+        });
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // Needle pointer carved into the knob
+    ctx.save();
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(dialAngle) * (knobR * 0.38), cy + Math.sin(dialAngle) * (knobR * 0.38));
+    ctx.lineTo(cx + Math.cos(dialAngle) * (knobR * 0.92), cy + Math.sin(dialAngle) * (knobR * 0.92));
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.strokeStyle = state.inBand ? "#4de2e6" : "#ff6b57";
+    ctx.shadowColor = state.inBand ? "#4de2e6" : "#ff4d4d";
+    ctx.shadowBlur = 14;
+    ctx.stroke();
+    ctx.restore();
+
+    // Center harmonic core / discharge button
+    const coreR = knobR * 0.34;
+    const ready = state.charge >= 0.35;
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, coreR, 0, Math.PI * 2);
+    ctx.fillStyle = ready ? "rgba(18, 42, 48, 0.95)" : "#0d0f15";
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = ready ? "#4de2e6" : "rgba(255, 255, 255, 0.14)";
+    if (ready) {
+      ctx.shadowColor = "#4de2e6";
+      ctx.shadowBlur = 14 + Math.sin(state.time * 8) * 6;
+    }
+    ctx.stroke();
+
+    // Charge ring inside center core
+    if (state.charge > 0) {
+      ctx.beginPath();
+      ctx.arc(cx, cy, coreR - 6, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * state.charge);
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "#4de2e6";
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = ready ? "#eaffff" : "#7e8494";
+    ctx.font = `700 ${Math.round(coreR * 0.34)}px ui-monospace, Consolas, monospace`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(ready ? "SURGE" : `${Math.round(state.dialValue * 100)}V`, cx, cy);
+    ctx.restore();
+  }
+
+  function drawHeatBar() {
+    const barW = Math.min(340, width * 0.72);
+    const barH = 10;
+    const x = cx - barW * 0.5;
+    const y = cy + radius * 1.38;
+
+    ctx.save();
+    ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
+    ctx.beginPath();
+    ctx.roundRect(x, y, barW, barH, 5);
+    ctx.fill();
+
+    const fillW = barW * state.heat;
+    if (fillW > 0) {
+      const grad = ctx.createLinearGradient(x, y, x + barW, y);
+      grad.addColorStop(0, "#f5b041");
+      grad.addColorStop(0.6, "#ff7847");
+      grad.addColorStop(1, "#ff3636");
+      ctx.fillStyle = grad;
+      ctx.shadowColor = state.heat > 0.6 ? "#ff3b3b" : "#f5b041";
+      ctx.shadowBlur = state.heat > 0.6 ? 14 : 6;
+      ctx.beginPath();
+      ctx.roundRect(x, y, fillW, barH, 5);
+      ctx.fill();
+    }
+
+    ctx.shadowBlur = 0;
+    ctx.fillStyle = "rgba(243, 238, 230, 0.55)";
+    ctx.font = "600 10px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "center";
+    ctx.fillText(`THERMAL INSTABILITY  ${Math.round(state.heat * 100)}%`, cx, y + 26);
+    ctx.restore();
+  }
+
+  function drawEffects() {
+    // Ripples
+    for (const rp of state.ripples) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(cx, cy, rp.r, 0, Math.PI * 2);
+      ctx.strokeStyle = rp.color;
+      ctx.globalAlpha = Math.max(0, rp.alpha);
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of state.particles) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating texts
+    for (const ft of state.floatingTexts) {
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ft.life);
+      ctx.fillStyle = ft.color;
+      ctx.font = "800 18px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    // Screen flash
+    if (state.flash > 0) {
+      ctx.save();
+      ctx.fillStyle =
+        state.mode === "gameover"
+          ? `rgba(255, 70, 60, ${state.flash * 0.35})`
+          : `rgba(77, 226, 230, ${state.flash * 0.25})`;
+      ctx.fillRect(0, 0, width, height);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.save();
+    if (state.shake > 0.2) {
+      const sx = (Math.random() - 0.5) * state.shake;
+      const sy = (Math.random() - 0.5) * state.shake;
+      ctx.translate(sx, sy);
+    }
+
+    drawBackground();
+    drawPotentiometer();
+    drawHeatBar();
+    drawEffects();
+
+    ctx.restore();
+  }
+
+  // Main loop
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    render();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+})();
