@@ -120,8 +120,9 @@
 
   function resize() {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    width = window.innerWidth;
-    height = window.innerHeight;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = Math.max(320, rect.width);
+    height = Math.max(320, rect.height);
     canvas.width = Math.floor(width * dpr);
     canvas.height = Math.floor(height * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);

@@ -7,11 +7,13 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <div class="game-shell">
-    <canvas id="gameCanvas" aria-label="Obsidian Potentiometer Game Canvas"></canvas>
+  <main class="quarry-viewport">
+    <div class="game-container" id="gameContainer">
+      <div class="quarry-backdrop" aria-hidden="true"></div>
+      <canvas id="gameCanvas" aria-label="Obsidian Potentiometer Game Canvas"></canvas>
 
-    <!-- Minimal top HUD -->
-    <div class="hud" id="hud">
+      <!-- Minimal top HUD -->
+      <header class="hud" id="hud">
       <div class="hud-group">
         <div class="hud-item">
           <span class="label">SCORE</span>
@@ -37,7 +39,7 @@
       <div class="hud-group right">
         <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound">SFX ON</button>
       </div>
-    </div>
+    </header>
 
     <!-- Start / Menu overlay -->
     <div class="overlay" id="startOverlay">
@@ -79,7 +81,8 @@
         <button id="restartBtn" class="primary-btn" type="button">RECALIBRATE</button>
       </div>
     </div>
-  </div>
+    </div>
+  </main>
 
   <script src="script.js"></script>
 </body>

@@ -1,11 +1,14 @@
 :root {
-  --bg-deep: #07080b;
-  --bg-obsidian: #0f1117;
-  --panel-bg: rgba(14, 16, 22, 0.88);
-  --border-subtle: rgba(255, 210, 140, 0.16);
+  --bg-deep: #050508;
+  --bg-obsidian: #0b0c12;
+  --bg-basalt: #141620;
+  --panel-bg: rgba(12, 13, 19, 0.9);
+  --border-subtle: rgba(255, 196, 120, 0.16);
+  --border-quarry: rgba(255, 255, 255, 0.07);
   --text-main: #f3eee6;
   --text-muted: #8b8f9c;
   --accent-amber: #f5b041;
+  --accent-ember: #e05a2b;
   --accent-cyan: #4de2e6;
   --accent-danger: #ff4d4d;
   --font-sans: "Segoe UI", system-ui, -apple-system, sans-serif;
@@ -23,20 +26,51 @@ body {
   width: 100%;
   height: 100%;
   overflow: hidden;
-  background: radial-gradient(circle at 50% 42%, #181a24 0%, #0a0b10 55%, #050608 100%);
+  background:
+    radial-gradient(circle at 50% 38%, #19151c 0%, #0a0b10 58%, #040407 100%);
   color: var(--text-main);
   font-family: var(--font-sans);
   user-select: none;
   -webkit-user-select: none;
 }
 
-.game-shell {
+.quarry-viewport {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: clamp(8px, 1.8vw, 22px);
+}
+
+.game-container {
   position: relative;
   width: 100%;
   height: 100%;
+  max-width: 1280px;
+  max-height: 860px;
+  border-radius: 18px;
+  overflow: hidden;
+  background: linear-gradient(165deg, #10121a 0%, #07080c 65%, #0c090a 100%);
+  border: 1px solid var(--border-quarry);
+  box-shadow:
+    0 28px 80px rgba(0, 0, 0, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06),
+    inset 0 0 60px rgba(224, 90, 43, 0.05);
+}
+
+.quarry-backdrop {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background:
+    linear-gradient(125deg, rgba(255, 255, 255, 0.025) 0%, transparent 38%),
+    linear-gradient(305deg, rgba(224, 90, 43, 0.06) 0%, transparent 45%);
 }
 
 #gameCanvas {
+  position: relative;
+  z-index: 1;
   display: block;
   width: 100%;
   height: 100%;
@@ -50,7 +84,7 @@ body {
 
 /* HUD */
 .hud {
-  position: fixed;
+  position: absolute;
   top: 0;
   left: 0;
   right: 0;
@@ -134,7 +168,7 @@ body {
 
 /* Overlays */
 .overlay {
-  position: fixed;
+  position: absolute;
   inset: 0;
   display: flex;
   align-items: center;
