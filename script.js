@@ -210,6 +210,13 @@
     bgEmbers: [],
   };
 
+  // Two independent motors connected to the potentiometer
+  const motors = {
+    a: { voltage: 6.0, active: false, angle: 0, spin: 0 },
+    b: { voltage: 6.0, active: false, angle: 0, spin: 0 },
+    bothActive: false,
+  };
+
   // 2D Quarry Explorer (walking, jumping, gravity, ground detection)
   const player = {
     x: 0,
@@ -689,6 +696,20 @@
     const dist = Math.abs(state.dialValue - state.targetCenter);
     state.inBand = dist <= half;
 
+    // Update two independent motors connected to the potentiometer
+    motors.a.voltage = 12 * (1 - state.dialValue);
+    motors.b.voltage = 12 * state.dialValue;
+    const minV = 4.6;
+    const maxV = 7.4;
+    motors.a.active = motors.a.voltage >= minV && motors.a.voltage <= maxV;
+    motors.b.active = motors.b.voltage >= minV && motors.b.voltage <= maxV;
+    motors.bothActive = motors.a.active && motors.b.active;
+
+    motors.a.spin += ((motors.a.active ? 9.5 : 0.6) - motors.a.spin) * Math.min(1, dt * 6);
+    motors.b.spin += ((motors.b.active ? 9.5 : 0.6) - motors.b.spin) * Math.min(1, dt * 6);
+    motors.a.angle += motors.a.spin * dt;
+    motors.b.angle += motors.b.spin * dt;
+
     if (state.inBand) {
       state.lockTime += dt;
       state.combo = Math.min(5.0, 1.0 + Math.floor(state.lockTime / 1.5) * 0.5);
@@ -969,6 +990,65 @@
       ctx.fill();
     }
     ctx.restore();
+  }
+
+  function drawMotors() {
+    const offset = Math.min(width * 0.34, radius * 1.95);
+    const list = [
+      { label: "MOTOR A", x: cx - offset, y: cy, m: motors.a },
+      { label: "MOTOR B", x: cx + offset, y: cy, m: motors.b },
+    ];
+
+    for (const item of list) {
+      const { label, x, y, m } = item;
+      const r = Math.max(24, radius * 0.22);
+      const color = m.active ? "#4de2e6" : "#ff6b57";
+
+      ctx.save();
+      // Circuit trace connecting motor to potentiometer
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(cx, cy);
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = m.active ? "rgba(77, 226, 230, 0.55)" : "rgba(255, 107, 87, 0.25)";
+      ctx.stroke();
+
+      // Motor housing
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fillStyle = "#10131c";
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = color;
+      ctx.shadowColor = color;
+      ctx.shadowBlur = m.active ? 16 : 4;
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+
+      // Spinning rotor blades
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(m.angle);
+      ctx.strokeStyle = m.active ? "#eaffff" : "#6c7282";
+      ctx.lineWidth = 2.5;
+      for (let i = 0; i < 3; i++) {
+        const a = (Math.PI * 2 * i) / 3;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(a) * (r * 0.72), Math.sin(a) * (r * 0.72));
+        ctx.stroke();
+      }
+      ctx.restore();
+
+      // Individual motor voltage level & status
+      ctx.font = "700 10px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "#b8beca";
+      ctx.fillText(label, x, y - r - 12);
+      ctx.fillStyle = color;
+      ctx.fillText(`${m.voltage.toFixed(2)}V · ${m.active ? "ACTIVE" : "LOW/HIGH"}`, x, y + r + 16);
+      ctx.restore();
+    }
   }
 
   function drawPotentiometer() {
@@ -1305,6 +1385,7 @@
     }
 
     drawBackground();
+    drawMotors();
     drawPotentiometer();
     drawVitricPotentiometer();
     drawPlayer();
