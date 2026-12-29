@@ -26,6 +26,10 @@
   const victoryPuzzlesEl = document.getElementById("victoryPuzzles");
   const victoryMenuBtn = document.getElementById("victoryMenuBtn");
   const victoryReplayBtn = document.getElementById("victoryReplayBtn");
+  const levelCompleteOverlay = document.getElementById("levelCompleteOverlay");
+  const levelCompleteTitle = document.getElementById("levelCompleteTitle");
+  const levelCompleteMsg = document.getElementById("levelCompleteMsg");
+  const nextLevelBtn = document.getElementById("nextLevelBtn");
 
   // Menu navigation elements
   const menuViews = document.querySelectorAll(".menu-view");
@@ -98,10 +102,11 @@
   function refreshLevelCards() {
     levelCards.forEach((card) => {
       const reqStage = Number(card.dataset.stage) || 1;
+      const unlocked = unlockedMaxStage >= reqStage;
       const completed = unlockedMaxStage > reqStage;
-      card.disabled = false;
-      card.style.opacity = "1";
-      card.style.cursor = "pointer";
+      card.disabled = !unlocked;
+      card.style.opacity = unlocked ? "1" : "0.4";
+      card.style.cursor = unlocked ? "pointer" : "not-allowed";
       const meta = card.querySelector(".level-meta");
       if (meta) {
         if (!card.dataset.baseMeta) card.dataset.baseMeta = meta.textContent;
@@ -803,6 +808,11 @@
   window.startGame = startGame;
   startBtn.disabled = false;
   startBtn.style.pointerEvents = "auto";
+  nextLevelBtn.addEventListener("click", () => {
+    levelCompleteOverlay.classList.add("hidden");
+    state.mode = "playing";
+  });
+
   startBtn.addEventListener("click", startGame);
   playSelectedBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
@@ -1094,21 +1104,17 @@
     // Stage progression based on score
     const newStage = selectedStartStage + Math.floor(state.score / 1200);
     if (newStage > state.stage) {
+      const prevStage = state.stage;
       state.stage = newStage;
       if (state.stage > unlockedMaxStage) {
         unlockedMaxStage = state.stage;
         localStorage.setItem(PROGRESS_KEY, String(unlockedMaxStage));
         refreshLevelCards();
       }
-      state.ripples.push({ r: radius * 0.6, alpha: 0.85, maxR: radius * 1.7, color: "#f5b041" });
-      state.floatingTexts.push({
-        x: cx,
-        y: cy - radius * 0.35,
-        vy: -40,
-        text: `STAGE ${state.stage}`,
-        color: "#f5b041",
-        life: 1.25,
-      });
+      state.mode = "paused";
+      levelCompleteTitle.textContent = `LEVEL ${prevStage} COMPLETE!`;
+      levelCompleteMsg.textContent = `Advancing to Stage ${state.stage}.`;
+      levelCompleteOverlay.classList.remove("hidden");
       audio.playStageUp();
     }
 
