@@ -289,6 +289,25 @@
     completed: false,
   };
 
+  // Advanced Puzzle Management System (multiple voltage targets)
+  const puzzle = {
+    targets: [3.6, 6.0, 8.4],
+    locked: [false, false, false],
+    currentIdx: 0,
+    holdTimer: 0,
+    solvedCount: 0,
+  };
+
+  function generatePuzzle() {
+    const base = [2.8, 5.8, 9.0];
+    puzzle.targets = base.map((v) =>
+      Number(Math.max(1.5, Math.min(10.5, v + (Math.random() - 0.5) * 1.4)).toFixed(1))
+    );
+    puzzle.locked = [false, false, false];
+    puzzle.currentIdx = 0;
+    puzzle.holdTimer = 0;
+  }
+
   // 2D Quarry Explorer (walking, jumping, gravity, ground detection)
   const player = {
     x: 0,
@@ -406,7 +425,42 @@
     starterGuide.tuned = false;
     starterGuide.bothTimer = 0;
     starterGuide.completed = false;
+    generatePuzzle();
     updateHud();
+  }
+
+  function updatePuzzle(dt) {
+    const currentV = state.dialValue * 12;
+    const targetV = puzzle.targets[puzzle.currentIdx];
+    const inRange = Math.abs(currentV - targetV) <= 0.65;
+
+    if (inRange) {
+      puzzle.holdTimer += dt;
+      if (puzzle.holdTimer >= 1.2) {
+        puzzle.locked[puzzle.currentIdx] = true;
+        puzzle.holdTimer = 0;
+        puzzle.currentIdx += 1;
+
+        // Automatic puzzle completion detection
+        if (puzzle.currentIdx >= puzzle.targets.length) {
+          puzzle.solvedCount += 1;
+          state.score += 400;
+          state.heat = Math.max(0, state.heat - 0.2);
+          state.floatingTexts.push({
+            x: cx,
+            y: cy - radius * 0.55,
+            vy: -38,
+            text: "PUZZLE SOLVED! +400",
+            color: "#4de2e6",
+            life: 1.4,
+          });
+          audio.playStageUp();
+          generatePuzzle();
+        }
+      }
+    } else {
+      puzzle.holdTimer = Math.max(0, puzzle.holdTimer - dt * 0.6);
+    }
   }
 
   function updateWindAndToken(dt) {
@@ -850,6 +904,7 @@
 
     updatePlayer(dt);
     updateWindAndToken(dt);
+    updatePuzzle(dt);
 
     // Smooth dial needle follow for tactile potentiometer weight
     state.dialValue += (state.dialTarget - state.dialValue) * Math.min(1, dt * 16);
@@ -996,6 +1051,40 @@
     }
 
     updateHud();
+  }
+
+  function updatePuzzle(dt) {
+    const currentV = state.dialValue * 12;
+    const targetV = puzzle.targets[puzzle.currentIdx];
+    const inRange = Math.abs(currentV - targetV) <= 0.65;
+
+    if (inRange) {
+      puzzle.holdTimer += dt;
+      if (puzzle.holdTimer >= 1.2) {
+        puzzle.locked[puzzle.currentIdx] = true;
+        puzzle.holdTimer = 0;
+        puzzle.currentIdx += 1;
+
+        // Automatic puzzle completion detection
+        if (puzzle.currentIdx >= puzzle.targets.length) {
+          puzzle.solvedCount += 1;
+          state.score += 400;
+          state.heat = Math.max(0, state.heat - 0.2);
+          state.floatingTexts.push({
+            x: cx,
+            y: cy - radius * 0.55,
+            vy: -38,
+            text: "PUZZLE SOLVED! +400",
+            color: "#4de2e6",
+            life: 1.4,
+          });
+          audio.playStageUp();
+          generatePuzzle();
+        }
+      }
+    } else {
+      puzzle.holdTimer = Math.max(0, puzzle.holdTimer - dt * 0.6);
+    }
   }
 
   function updateWindAndToken(dt) {
@@ -1762,6 +1851,31 @@
     ctx.restore();
   }
 
+  function drawPuzzleStatus() {
+    if (state.mode !== "playing") return;
+    const currentV = state.dialValue * 12;
+    const targetV = puzzle.targets[puzzle.currentIdx];
+    const inRange = Math.abs(currentV - targetV) <= 0.65;
+
+    ctx.save();
+    ctx.font = "700 10px ui-monospace, Consolas, monospace";
+    ctx.textAlign = "left";
+    const startX = 24;
+    const y = 72;
+
+    ctx.fillStyle = "#8b8f9c";
+    ctx.fillText(`PUZZLE #${puzzle.solvedCount + 1}:`, startX, y);
+
+    puzzle.targets.forEach((tv, i) => {
+      const x = startX + 74 + i * 58;
+      const done = puzzle.locked[i];
+      const active = i === puzzle.currentIdx;
+      ctx.fillStyle = done ? "#4de2e6" : active ? (inRange ? "#f5b041" : "#ff5c4d") : "#5c6270";
+      ctx.fillText(`${done ? "✓" : active ? "▶" : "•"}${tv.toFixed(1)}V`, x, y);
+    });
+    ctx.restore();
+  }
+
   function drawStarterGuide() {
     if (state.mode !== "playing" || !starterGuide.active || starterGuide.completed) return;
 
@@ -1818,6 +1932,7 @@
     drawMotors();
     drawPotentiometer();
     drawVitricPotentiometer();
+    drawPuzzleStatus();
     drawStarterGuide();
     drawPlayer();
     drawHeatBar();
