@@ -256,7 +256,9 @@
     y: 0,
     vx: 0,
     vy: 0,
-    r: 10,
+    r: 11,
+    grounded: false,
+    safeTimer: 0,
   };
 
   function initWind() {
@@ -419,22 +421,89 @@
       if (s.x < -80) s.x = width + 80;
     }
 
-    // Lightweight token affected by wind
-    const { wallW, lavaTop } = getQuarryPlatforms();
-    token.vx += wind.dir * wind.strength * 210 * dt;
-    token.vx *= 0.96;
-    token.vy = Math.sin(state.time * 2.6) * 18;
-    token.x += token.vx * dt;
-    token.y = Math.min(lavaTop - 28, Math.max(120, token.y + token.vy * dt));
+    // Lightweight token physics (gravity, wind, player push, platform collision)
+    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+    const prevTokenBottom = token.y + token.r;
 
-    const minX = wallW + token.r + 6;
-    const maxX = width - wallW - token.r - 6;
+    token.vx += wind.dir * wind.strength * 210 * dt;
+    token.vx *= 0.975;
+    token.vy += 680 * dt;
+
+    // Player can nudge/push the lightweight token to protect it from wind
+    const dx = token.x - player.x;
+    const dy = token.y - (player.y + player.h * 0.5);
+    const dist = Math.hypot(dx, dy);
+    if (dist < token.r + 16 && dist > 0.01) {
+      const push = 260;
+      token.vx += (dx / dist) * push * dt * 6;
+      token.vy = Math.min(token.vy, -180);
+    }
+
+    token.x += token.vx * dt;
+    token.y += token.vy * dt;
+
+    // Glass wall bounce
+    const minX = wallW + token.r + 4;
+    const maxX = width - wallW - token.r - 4;
     if (token.x < minX) {
       token.x = minX;
-      token.vx *= -0.5;
+      token.vx = Math.abs(token.vx) * 0.6;
     } else if (token.x > maxX) {
       token.x = maxX;
-      token.vx *= -0.5;
+      token.vx = -Math.abs(token.vx) * 0.6;
+    }
+
+    // Platform collision detection for token
+    token.grounded = false;
+    let onDanger = false;
+    if (token.vy >= 0) {
+      const currBottom = token.y + token.r;
+      for (const p of platforms) {
+        if (token.x + token.r * 0.6 > p.x && token.x - token.r * 0.6 < p.x + p.w) {
+          if (prevTokenBottom <= p.y + 8 && currBottom >= p.y) {
+            token.y = p.y - token.r;
+            token.vy = -token.vy * 0.35;
+            if (Math.abs(token.vy) < 25) token.vy = 0;
+            token.grounded = true;
+            onDanger = p.dangerous;
+            break;
+          }
+        }
+      }
+    }
+
+    // Token failure condition (dangerous ledge or lava)
+    if (onDanger || token.y + token.r >= lavaTop) {
+      token.safeTimer = 0;
+      state.heat = Math.min(1, state.heat + 0.28);
+      state.floatingTexts.push({
+        x: token.x,
+        y: Math.min(token.y, lavaTop - 20),
+        vy: -45,
+        text: "TOKEN LOST!",
+        color: "#ff5238",
+        life: 1.0,
+      });
+      token.x = cx;
+      token.y = height * 0.45;
+      token.vx = 0;
+      token.vy = 0;
+    } else if (state.mode === "playing") {
+      // Token protection success condition (survive 8s)
+      token.safeTimer += dt;
+      if (token.safeTimer >= 8.0) {
+        token.safeTimer = 0;
+        state.score += 300;
+        state.heat = Math.max(0, state.heat - 0.15);
+        state.floatingTexts.push({
+          x: token.x,
+          y: token.y - 16,
+          vy: -40,
+          text: "TOKEN PROTECTED! +300",
+          color: "#4de2e6",
+          life: 1.2,
+        });
+      }
     }
   }
 
@@ -940,22 +1009,89 @@
       if (s.x < -80) s.x = width + 80;
     }
 
-    // Lightweight token affected by wind
-    const { wallW, lavaTop } = getQuarryPlatforms();
-    token.vx += wind.dir * wind.strength * 210 * dt;
-    token.vx *= 0.96;
-    token.vy = Math.sin(state.time * 2.6) * 18;
-    token.x += token.vx * dt;
-    token.y = Math.min(lavaTop - 28, Math.max(120, token.y + token.vy * dt));
+    // Lightweight token physics (gravity, wind, player push, platform collision)
+    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+    const prevTokenBottom = token.y + token.r;
 
-    const minX = wallW + token.r + 6;
-    const maxX = width - wallW - token.r - 6;
+    token.vx += wind.dir * wind.strength * 210 * dt;
+    token.vx *= 0.975;
+    token.vy += 680 * dt;
+
+    // Player can nudge/push the lightweight token to protect it from wind
+    const dx = token.x - player.x;
+    const dy = token.y - (player.y + player.h * 0.5);
+    const dist = Math.hypot(dx, dy);
+    if (dist < token.r + 16 && dist > 0.01) {
+      const push = 260;
+      token.vx += (dx / dist) * push * dt * 6;
+      token.vy = Math.min(token.vy, -180);
+    }
+
+    token.x += token.vx * dt;
+    token.y += token.vy * dt;
+
+    // Glass wall bounce
+    const minX = wallW + token.r + 4;
+    const maxX = width - wallW - token.r - 4;
     if (token.x < minX) {
       token.x = minX;
-      token.vx *= -0.5;
+      token.vx = Math.abs(token.vx) * 0.6;
     } else if (token.x > maxX) {
       token.x = maxX;
-      token.vx *= -0.5;
+      token.vx = -Math.abs(token.vx) * 0.6;
+    }
+
+    // Platform collision detection for token
+    token.grounded = false;
+    let onDanger = false;
+    if (token.vy >= 0) {
+      const currBottom = token.y + token.r;
+      for (const p of platforms) {
+        if (token.x + token.r * 0.6 > p.x && token.x - token.r * 0.6 < p.x + p.w) {
+          if (prevTokenBottom <= p.y + 8 && currBottom >= p.y) {
+            token.y = p.y - token.r;
+            token.vy = -token.vy * 0.35;
+            if (Math.abs(token.vy) < 25) token.vy = 0;
+            token.grounded = true;
+            onDanger = p.dangerous;
+            break;
+          }
+        }
+      }
+    }
+
+    // Token failure condition (dangerous ledge or lava)
+    if (onDanger || token.y + token.r >= lavaTop) {
+      token.safeTimer = 0;
+      state.heat = Math.min(1, state.heat + 0.28);
+      state.floatingTexts.push({
+        x: token.x,
+        y: Math.min(token.y, lavaTop - 20),
+        vy: -45,
+        text: "TOKEN LOST!",
+        color: "#ff5238",
+        life: 1.0,
+      });
+      token.x = cx;
+      token.y = height * 0.45;
+      token.vx = 0;
+      token.vy = 0;
+    } else if (state.mode === "playing") {
+      // Token protection success condition (survive 8s)
+      token.safeTimer += dt;
+      if (token.safeTimer >= 8.0) {
+        token.safeTimer = 0;
+        state.score += 300;
+        state.heat = Math.max(0, state.heat - 0.15);
+        state.floatingTexts.push({
+          x: token.x,
+          y: token.y - 16,
+          vy: -40,
+          text: "TOKEN PROTECTED! +300",
+          color: "#4de2e6",
+          life: 1.2,
+        });
+      }
     }
   }
 
