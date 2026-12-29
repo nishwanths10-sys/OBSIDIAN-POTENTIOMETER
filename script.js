@@ -299,11 +299,11 @@
   };
 
   function generatePuzzle() {
-    const base = [2.8, 5.8, 9.0];
+    const base = state.stage >= 3 ? [2.2, 5.2, 7.8, 10.0] : [2.8, 5.8, 9.0];
     puzzle.targets = base.map((v) =>
-      Number(Math.max(1.5, Math.min(10.5, v + (Math.random() - 0.5) * 1.4)).toFixed(1))
+      Number(Math.max(1.4, Math.min(10.6, v + (Math.random() - 0.5) * 1.4)).toFixed(1))
     );
-    puzzle.locked = [false, false, false];
+    puzzle.locked = puzzle.targets.map(() => false);
     puzzle.currentIdx = 0;
     puzzle.holdTimer = 0;
   }
@@ -324,11 +324,23 @@
   function getQuarryPlatforms() {
     const wallW = Math.max(36, Math.min(86, width * 0.075));
     const platW = Math.max(78, Math.min(145, width * 0.13));
+    const movingX = cx - 55 + Math.sin(state.time * 1.4) * Math.min(120, width * 0.14);
     return {
       wallW,
       lavaTop: height - Math.max(44, height * 0.085),
       platforms:
-        state.stage >= 2
+        state.stage >= 3
+          ? [
+              // Shattered Glass Quarry: moving platform + split lanes + dangerous ledges
+              { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              { x: width - wallW * 0.85 - platW, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              { x: movingX, y: height * 0.54, w: 110, h: 18, dangerous: false },
+              { x: wallW * 0.75, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              { x: width - wallW * 0.75 - platW * 1.1, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              { x: cx - 155, y: height * 0.78, w: 105, h: 20, dangerous: false },
+              { x: cx + 50, y: height * 0.78, w: 105, h: 20, dangerous: false },
+            ]
+          : state.stage >= 2
           ? [
               // Split quarry lanes (Left & Right lanes with center gap)
               { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
@@ -432,7 +444,8 @@
   function updatePuzzle(dt) {
     const currentV = state.dialValue * 12;
     const targetV = puzzle.targets[puzzle.currentIdx];
-    const inRange = Math.abs(currentV - targetV) <= 0.65;
+    const tol = state.stage >= 3 ? 0.5 : 0.65;
+    const inRange = Math.abs(currentV - targetV) <= tol;
 
     if (inRange) {
       puzzle.holdTimer += dt;
@@ -1056,7 +1069,8 @@
   function updatePuzzle(dt) {
     const currentV = state.dialValue * 12;
     const targetV = puzzle.targets[puzzle.currentIdx];
-    const inRange = Math.abs(currentV - targetV) <= 0.65;
+    const tol = state.stage >= 3 ? 0.5 : 0.65;
+    const inRange = Math.abs(currentV - targetV) <= tol;
 
     if (inRange) {
       puzzle.holdTimer += dt;
@@ -1383,6 +1397,29 @@
     const { wallW, lavaTop, platforms } = getQuarryPlatforms();
     for (const p of platforms) {
       drawPlatform(p.x, p.y, p.w, p.h, p.dangerous);
+    }
+
+    // Glass shards / additional obstacles on Stage 3+
+    if (state.stage >= 3) {
+      const shards = [
+        { x: cx - width * 0.22, y: height * 0.46 },
+        { x: cx + width * 0.22, y: height * 0.46 },
+      ];
+      ctx.save();
+      for (const sh of shards) {
+        ctx.beginPath();
+        ctx.moveTo(sh.x, sh.y - 16);
+        ctx.lineTo(sh.x + 12, sh.y);
+        ctx.lineTo(sh.x, sh.y + 16);
+        ctx.lineTo(sh.x - 12, sh.y);
+        ctx.closePath();
+        ctx.fillStyle = "rgba(255, 82, 56, 0.22)";
+        ctx.strokeStyle = "#ff5238";
+        ctx.lineWidth = 1.5;
+        ctx.fill();
+        ctx.stroke();
+      }
+      ctx.restore();
     }
 
     // 3. Molten Lava Pool along the quarry floor
