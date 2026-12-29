@@ -207,7 +207,24 @@
     ripples: [],
     floatingTexts: [],
     cracks: [],
+    bgEmbers: [],
   };
+
+  function initBgEmbers() {
+    state.bgEmbers = [];
+    for (let i = 0; i < 34; i++) {
+      state.bgEmbers.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        vy: 18 + Math.random() * 38,
+        vx: (Math.random() - 0.5) * 14,
+        size: 1.2 + Math.random() * 2.4,
+        alpha: 0.25 + Math.random() * 0.65,
+        phase: Math.random() * Math.PI * 2,
+      });
+    }
+  }
+  initBgEmbers();
 
   // Pre-generate obsidian fracture lines for visual character
   function buildCracks() {
@@ -425,6 +442,18 @@
 
   function update(dt) {
     state.time += dt;
+
+    // Animate rising volcanic embers in the background
+    for (const e of state.bgEmbers) {
+      e.y -= e.vy * dt;
+      e.x += (e.vx + Math.sin(state.time * 1.8 + e.phase) * 10) * dt;
+      if (e.y < -10) {
+        e.y = height - Math.max(30, height * 0.06);
+        e.x = Math.random() * width;
+      }
+      if (e.x < 0) e.x = width;
+      if (e.x > width) e.x = 0;
+    }
 
     // Animate particles, ripples, floating texts even on game over
     for (let i = state.particles.length - 1; i >= 0; i--) {
@@ -724,6 +753,18 @@
     ctx.lineWidth = 2.5;
     ctx.strokeStyle = "rgba(255, 220, 120, 0.85)";
     ctx.stroke();
+    ctx.restore();
+
+    // 4. Rising Volcanic Embers
+    ctx.save();
+    for (const e of state.bgEmbers) {
+      const fade = Math.min(1, Math.max(0, e.y / (height * 0.85)));
+      ctx.globalAlpha = e.alpha * fade;
+      ctx.fillStyle = e.size > 2.5 ? "#ff7b3a" : "#ffd27d";
+      ctx.beginPath();
+      ctx.arc(e.x, e.y, e.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
     ctx.restore();
   }
 
