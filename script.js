@@ -397,6 +397,18 @@
   // Input state
   const keys = { left: false, right: false, jump: false, down: false };
   let isDragging = false;
+  let isDraggingSlider = false;
+
+  function getVitricSliderRect() {
+    const w = Math.min(340, width * 0.72);
+    const h = 18;
+    return {
+      x: cx - w * 0.5,
+      y: 78,
+      w,
+      h,
+    };
+  }
 
   function clamp01(v) {
     return Math.max(0, Math.min(1, v));
@@ -468,6 +480,20 @@
       return;
     }
 
+    const sRect = getVitricSliderRect();
+    if (
+      px >= sRect.x - 12 &&
+      px <= sRect.x + sRect.w + 12 &&
+      py >= sRect.y - 16 &&
+      py <= sRect.y + sRect.h + 16
+    ) {
+      isDraggingSlider = true;
+      canvas.classList.add("dragging");
+      canvas.setPointerCapture(e.pointerId);
+      state.dialTarget = clamp01((px - sRect.x) / sRect.w);
+      return;
+    }
+
     isDragging = true;
     canvas.classList.add("dragging");
     canvas.setPointerCapture(e.pointerId);
@@ -475,15 +501,22 @@
   });
 
   canvas.addEventListener("pointermove", (e) => {
-    if (!isDragging || state.mode !== "playing") return;
+    if (state.mode !== "playing") return;
     const rect = canvas.getBoundingClientRect();
     const px = e.clientX - rect.left;
     const py = e.clientY - rect.top;
+    if (isDraggingSlider) {
+      const sRect = getVitricSliderRect();
+      state.dialTarget = clamp01((px - sRect.x) / sRect.w);
+      return;
+    }
+    if (!isDragging) return;
     state.dialTarget = angleToValue(px, py);
   });
 
   function stopDrag() {
     isDragging = false;
+    isDraggingSlider = false;
     canvas.classList.remove("dragging");
   }
   canvas.addEventListener("pointerup", stopDrag);
@@ -1183,6 +1216,64 @@
     }
   }
 
+  function drawVitricPotentiometer() {
+    const s = getVitricSliderRect();
+    const half = state.targetWidth * 0.5;
+    const tStart = clamp01(state.targetCenter - half);
+    const tEnd = clamp01(state.targetCenter + half);
+    const wiperX = s.x + state.dialValue * s.w;
+    const vOut = (state.dialValue * 12).toFixed(2);
+    const rTop = ((1 - state.dialValue) * 10).toFixed(1);
+    const rBot = (state.dialValue * 10).toFixed(1);
+
+    ctx.save();
+
+    // Vitric-edge glass housing
+    ctx.fillStyle = "rgba(12, 15, 22, 0.84)";
+    ctx.strokeStyle = "rgba(140, 220, 235, 0.28)";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(s.x - 14, s.y - 22, s.w + 28, s.h + 44, 10);
+    ctx.fill();
+    ctx.stroke();
+
+    // Resistance track
+    const trackGrad = ctx.createLinearGradient(s.x, s.y, s.x + s.w, s.y);
+    trackGrad.addColorStop(0, "#1c2230");
+    trackGrad.addColorStop(state.dialValue, "#f5b041");
+    trackGrad.addColorStop(1, "#2a1618");
+    ctx.fillStyle = trackGrad;
+    ctx.beginPath();
+    ctx.roundRect(s.x, s.y, s.w, s.h, 6);
+    ctx.fill();
+
+    // Target harmonic zone on resistance track
+    ctx.fillStyle = state.inBand ? "rgba(77, 226, 230, 0.45)" : "rgba(245, 176, 65, 0.35)";
+    ctx.fillRect(s.x + tStart * s.w, s.y, (tEnd - tStart) * s.w, s.h);
+
+    // Movable wiper contact
+    ctx.fillStyle = state.inBand ? "#4de2e6" : "#ff5238";
+    ctx.shadowColor = state.inBand ? "#4de2e6" : "#ff5238";
+    ctx.shadowBlur = 12;
+    ctx.beginPath();
+    ctx.roundRect(wiperX - 5, s.y - 4, 10, s.h + 8, 3);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Dynamic voltage distribution & resistance split
+    ctx.font = "600 10px ui-monospace, Consolas, monospace";
+    ctx.fillStyle = "#b8beca";
+    ctx.textAlign = "left";
+    ctx.fillText(`V_OUT ${vOut}V  |  R1 ${rTop}kΩ / R2 ${rBot}kΩ`, s.x, s.y - 8);
+
+    // Correct / Incorrect position indicator
+    ctx.textAlign = "right";
+    ctx.fillStyle = state.inBand ? "#4de2e6" : "#ff5c4d";
+    ctx.fillText(state.inBand ? "● LOCKED (CORRECT)" : "▲ MISALIGNED", s.x + s.w, s.y - 8);
+
+    ctx.restore();
+  }
+
   function drawPlayer() {
     if (state.mode !== "playing") return;
     ctx.save();
@@ -1215,6 +1306,7 @@
 
     drawBackground();
     drawPotentiometer();
+    drawVitricPotentiometer();
     drawPlayer();
     drawHeatBar();
     drawEffects();
