@@ -238,15 +238,21 @@
 
   let paused = false;
 
-  pauseBtn.addEventListener("click", () => {
-    if (state.mode !== "playing") return;
-    paused = !paused;
-    pauseBtn.textContent = paused ? "RESUME" : "PAUSE";
-    if (paused) {
+  function togglePause() {
+    if (state.mode === "playing") {
+      state.mode = "paused";
+      paused = true;
+      pauseBtn.textContent = "RESUME";
       audio.updateHum(false, 0, false, 0);
       audio.updateWind(false, 0);
+    } else if (state.mode === "paused") {
+      state.mode = "playing";
+      paused = false;
+      pauseBtn.textContent = "PAUSE";
     }
-  });
+  }
+
+  pauseBtn.addEventListener("click", togglePause);
 
   muteBtn.addEventListener("click", () => {
     audio.enabled = !audio.enabled;
@@ -516,7 +522,10 @@
     starterGuide.tuned = false;
     starterGuide.bothTimer = 0;
     starterGuide.completed = false;
+    puzzle.solvedCount = 0;
     generatePuzzle();
+    initWind();
+    motors.auxTrim = 0.5;
     updateHud();
   }
 
@@ -919,6 +928,10 @@
     if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = true;
     if (e.key === "q" || e.key === "Q") keys.trimL = true;
     if (e.key === "e" || e.key === "E") keys.trimR = true;
+    if (e.key === "p" || e.key === "P" || e.key === "Escape") togglePause();
+    if (e.key === "r" || e.key === "R") {
+      if (state.mode !== "menu") startGame();
+    }
     if (e.code === "Space") {
       if (state.mode === "playing") {
         e.preventDefault();
@@ -976,7 +989,7 @@
   }
 
   function update(dt) {
-    if (paused && state.mode === "playing") return;
+    if (state.mode === "paused") return;
     state.time += dt;
 
     // Animate rising volcanic embers in the background
@@ -2136,6 +2149,20 @@
     drawPlayer();
     drawHeatBar();
     drawEffects();
+
+    if (state.mode === "paused") {
+      ctx.save();
+      ctx.fillStyle = "rgba(6, 7, 11, 0.55)";
+      ctx.fillRect(0, 0, width, height);
+      ctx.fillStyle = "#f5b041";
+      ctx.font = "800 28px ui-monospace, Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("PAUSED", cx, cy - 10);
+      ctx.fillStyle = "#b8beca";
+      ctx.font = "600 12px ui-monospace, Consolas, monospace";
+      ctx.fillText("Press P / ESC to Resume  ·  R to Restart", cx, cy + 20);
+      ctx.restore();
+    }
 
     ctx.restore();
   }
