@@ -14,32 +14,49 @@
 
       <!-- Minimal top HUD -->
       <header class="hud" id="hud">
-      <div class="hud-group">
-        <div class="hud-item">
-          <span class="label">SCORE</span>
-          <span class="value" id="scoreVal">0</span>
+        <div class="hud-group">
+          <div class="hud-item">
+            <span class="label">SCORE</span>
+            <span class="value" id="scoreVal">0</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">BEST</span>
+            <span class="value muted" id="bestVal">0</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">TIME</span>
+            <span class="value" id="timerVal">00:00</span>
+          </div>
         </div>
-        <div class="hud-item">
-          <span class="label">BEST</span>
-          <span class="value muted" id="bestVal">0</span>
-        </div>
-      </div>
 
-      <div class="hud-group center">
-        <div class="hud-item">
-          <span class="label">STAGE</span>
-          <span class="value accent" id="stageVal">1</span>
+        <div class="hud-group center">
+          <div class="hud-item">
+            <span class="label">LEVEL</span>
+            <span class="value accent" id="stageVal">1</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">PLAYER</span>
+            <span class="value cyan" id="playerStatusVal">SAFE</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">POT / MOTORS</span>
+            <span class="value" id="motorHudVal">50% · 6.0V/6.0V</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">WIND / TOKEN</span>
+            <span class="value" id="windTokenHudVal">0% · SAFE</span>
+          </div>
+          <div class="hud-item">
+            <span class="label">COMBO</span>
+            <span class="value cyan" id="comboVal">1.0x</span>
+          </div>
         </div>
-        <div class="hud-item">
-          <span class="label">COMBO</span>
-          <span class="value cyan" id="comboVal">1.0x</span>
-        </div>
-      </div>
 
-      <div class="hud-group right">
-        <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound">SFX ON</button>
-      </div>
-    </header>
+        <div class="hud-group right">
+          <button id="pauseBtn" class="icon-btn" type="button" title="Pause Game">PAUSE</button>
+          <button id="muteBtn" class="icon-btn" type="button" title="Toggle Sound">SFX ON</button>
+        </div>
+      </header>
 
     <!-- Start / Menu overlay -->
     <div class="overlay" id="startOverlay">

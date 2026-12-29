@@ -5,8 +5,13 @@
   // HUD & UI elements
   const scoreVal = document.getElementById("scoreVal");
   const bestVal = document.getElementById("bestVal");
+  const timerVal = document.getElementById("timerVal");
   const stageVal = document.getElementById("stageVal");
+  const playerStatusVal = document.getElementById("playerStatusVal");
+  const motorHudVal = document.getElementById("motorHudVal");
+  const windTokenHudVal = document.getElementById("windTokenHudVal");
   const comboVal = document.getElementById("comboVal");
+  const pauseBtn = document.getElementById("pauseBtn");
   const muteBtn = document.getElementById("muteBtn");
   const startOverlay = document.getElementById("startOverlay");
   const gameOverOverlay = document.getElementById("gameOverOverlay");
@@ -185,6 +190,18 @@
       });
     },
   };
+
+  let paused = false;
+
+  pauseBtn.addEventListener("click", () => {
+    if (state.mode !== "playing") return;
+    paused = !paused;
+    pauseBtn.textContent = paused ? "RESUME" : "PAUSE";
+    if (paused) {
+      audio.updateHum(false, 0, false, 0);
+      audio.updateWind(false, 0);
+    }
+  });
 
   muteBtn.addEventListener("click", () => {
     audio.enabled = !audio.enabled;
@@ -418,6 +435,9 @@
 
   function resetGame() {
     state.mode = "playing";
+    state.time = 0;
+    paused = false;
+    pauseBtn.textContent = "PAUSE";
     state.score = 0;
     state.stage = selectedStartStage;
     state.combo = 1.0;
@@ -853,7 +873,15 @@
   function updateHud() {
     scoreVal.textContent = Math.floor(state.score).toLocaleString();
     bestVal.textContent = Math.max(bestScore, Math.floor(state.score)).toLocaleString();
+    const mins = String(Math.floor(state.time / 60)).padStart(2, "0");
+    const secs = String(Math.floor(state.time % 60)).padStart(2, "0");
+    timerVal.textContent = `${mins}:${secs}`;
     stageVal.textContent = state.stage;
+    playerStatusVal.textContent = player.onDangerLedge ? "DANGER" : "SAFE";
+    playerStatusVal.style.color = player.onDangerLedge ? "#ff5238" : "#4de2e6";
+    motorHudVal.textContent = `${Math.round(state.dialValue * 100)}% · ${motors.a.voltage.toFixed(1)}V/${motors.b.voltage.toFixed(1)}V`;
+    const wArrow = wind.dir > 0 ? "→" : "←";
+    windTokenHudVal.textContent = `${wArrow}${Math.round(wind.strength * 100)}% · ${token.safeTimer > 0 ? "SAFE" : "WARN"}`;
     comboVal.textContent = `${state.combo.toFixed(1)}x`;
   }
 
@@ -878,6 +906,7 @@
   }
 
   function update(dt) {
+    if (paused && state.mode === "playing") return;
     state.time += dt;
 
     // Animate rising volcanic embers in the background
