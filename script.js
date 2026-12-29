@@ -210,6 +210,48 @@
     bgEmbers: [],
   };
 
+  // 2D Quarry Explorer (walking, jumping, gravity, ground detection)
+  const player = {
+    x: 0,
+    y: 0,
+    vx: 0,
+    vy: 0,
+    w: 22,
+    h: 34,
+    grounded: false,
+    facing: 1,
+    onDangerLedge: false,
+  };
+
+  function getQuarryPlatforms() {
+    const wallW = Math.max(36, Math.min(86, width * 0.075));
+    const platW = Math.max(78, Math.min(145, width * 0.13));
+    return {
+      wallW,
+      lavaTop: height - Math.max(44, height * 0.085),
+      platforms: [
+        // Safe platforms (upper-mid)
+        { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
+        { x: width - wallW * 0.85 - platW, y: height * 0.34, w: platW, h: 22, dangerous: false },
+        // Dangerous ledges (lower)
+        { x: wallW * 0.75, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+        { x: width - wallW * 0.75 - platW * 1.1, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+        // Center quarry bridge (safe)
+        { x: cx - 70, y: height * 0.78, w: 140, h: 20, dangerous: false },
+      ],
+    };
+  }
+
+  function resetPlayer() {
+    player.x = cx;
+    player.y = height * 0.78 - player.h;
+    player.vx = 0;
+    player.vy = 0;
+    player.grounded = true;
+    player.facing = 1;
+    player.onDangerLedge = false;
+  }
+
   function initBgEmbers() {
     state.bgEmbers = [];
     for (let i = 0; i < 34; i++) {
@@ -266,7 +308,69 @@
     state.ripples = [];
     state.floatingTexts = [];
     buildCracks();
+    resetPlayer();
     updateHud();
+  }
+
+  function updatePlayer(dt) {
+    const moveSpeed = 240;
+    const gravity = 1350;
+    const jumpVel = -540;
+
+    // Horizontal walking
+    let dir = 0;
+    if (keys.left) dir -= 1;
+    if (keys.right) dir += 1;
+    player.vx = dir * moveSpeed;
+    if (dir !== 0) player.facing = dir;
+
+    // Jumping when grounded
+    if (keys.jump && player.grounded) {
+      player.vy = jumpVel;
+      player.grounded = false;
+    }
+
+    // Apply gravity
+    player.vy += gravity * dt;
+
+    const prevBottom = player.y + player.h;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+
+    // Glass wall bounds
+    const minX = wallW + player.w * 0.5;
+    const maxX = width - wallW - player.w * 0.5;
+    if (player.x < minX) player.x = minX;
+    if (player.x > maxX) player.x = maxX;
+
+    // Ground & platform detection (one-way top landing)
+    player.grounded = false;
+    player.onDangerLedge = false;
+    if (player.vy >= 0) {
+      const currBottom = player.y + player.h;
+      for (const p of platforms) {
+        const withinX = player.x + player.w * 0.4 > p.x && player.x - player.w * 0.4 < p.x + p.w;
+        if (withinX && prevBottom <= p.y + 6 && currBottom >= p.y) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+          player.onDangerLedge = p.dangerous;
+          break;
+        }
+      }
+    }
+
+    // Dangerous ledge heat penalty
+    if (player.onDangerLedge) {
+      state.heat = Math.min(1, state.heat + 0.12 * dt);
+    }
+
+    // Lava floor contact
+    if (player.y + player.h >= lavaTop) {
+      state.heat = 1;
+    }
   }
 
   function startGame() {
@@ -290,7 +394,7 @@
   });
 
   // Input state
-  const keys = { left: false, right: false };
+  const keys = { left: false, right: false, jump: false };
   let isDragging = false;
 
   function clamp01(v) {
@@ -397,9 +501,11 @@
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = true;
     if (e.code === "Space") {
       if (state.mode === "playing") {
         e.preventDefault();
+        keys.jump = true;
         triggerDischarge();
       } else if (state.mode === "menu" || state.mode === "gameover") {
         e.preventDefault();
@@ -411,6 +517,7 @@
   window.addEventListener("keyup", (e) => {
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
+    if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.code === "Space") keys.jump = false;
   });
 
   function updateHud() {
@@ -497,6 +604,8 @@
     const kbSpeed = 0.85 * dialSensitivity;
     if (keys.left) state.dialTarget = clamp01(state.dialTarget - kbSpeed * dt);
     if (keys.right) state.dialTarget = clamp01(state.dialTarget + kbSpeed * dt);
+
+    updatePlayer(dt);
 
     // Smooth dial needle follow for tactile potentiometer weight
     state.dialValue += (state.dialTarget - state.dialValue) * Math.min(1, dt * 16);
@@ -587,6 +696,67 @@
     }
 
     updateHud();
+  }
+
+  function updatePlayer(dt) {
+    const moveSpeed = 240;
+    const gravity = 1350;
+    const jumpVel = -540;
+
+    // Horizontal walking
+    let dir = 0;
+    if (keys.left) dir -= 1;
+    if (keys.right) dir += 1;
+    player.vx = dir * moveSpeed;
+    if (dir !== 0) player.facing = dir;
+
+    // Jumping when grounded
+    if (keys.jump && player.grounded) {
+      player.vy = jumpVel;
+      player.grounded = false;
+    }
+
+    // Apply gravity
+    player.vy += gravity * dt;
+
+    const prevBottom = player.y + player.h;
+    player.x += player.vx * dt;
+    player.y += player.vy * dt;
+
+    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+
+    // Glass wall bounds
+    const minX = wallW + player.w * 0.5;
+    const maxX = width - wallW - player.w * 0.5;
+    if (player.x < minX) player.x = minX;
+    if (player.x > maxX) player.x = maxX;
+
+    // Ground & platform detection (one-way top landing)
+    player.grounded = false;
+    player.onDangerLedge = false;
+    if (player.vy >= 0) {
+      const currBottom = player.y + player.h;
+      for (const p of platforms) {
+        const withinX = player.x + player.w * 0.4 > p.x && player.x - player.w * 0.4 < p.x + p.w;
+        if (withinX && prevBottom <= p.y + 6 && currBottom >= p.y) {
+          player.y = p.y - player.h;
+          player.vy = 0;
+          player.grounded = true;
+          player.onDangerLedge = p.dangerous;
+          break;
+        }
+      }
+    }
+
+    // Dangerous ledge heat penalty
+    if (player.onDangerLedge) {
+      state.heat = Math.min(1, state.heat + 0.12 * dt);
+    }
+
+    // Lava floor contact
+    if (player.y + player.h >= lavaTop) {
+      state.heat = 1;
+    }
   }
 
   function drawBackground() {
@@ -710,14 +880,10 @@
       ctx.restore();
     };
 
-    const platW = Math.max(78, Math.min(145, width * 0.13));
-    // Safe platforms (upper-mid)
-    drawPlatform(wallW * 0.85, height * 0.34, platW, 22, false);
-    drawPlatform(width - wallW * 0.85 - platW, height * 0.34, platW, 22, false);
-
-    // Dangerous ledges (lower, closer to lava)
-    drawPlatform(wallW * 0.75, height * 0.68, platW * 1.1, 26, true);
-    drawPlatform(width - wallW * 0.75 - platW * 1.1, height * 0.68, platW * 1.1, 26, true);
+    const { wallW, lavaTop, platforms } = getQuarryPlatforms();
+    for (const p of platforms) {
+      drawPlatform(p.x, p.y, p.w, p.h, p.dangerous);
+    }
 
     // 3. Molten Lava Pool along the quarry floor
     ctx.save();
@@ -1013,6 +1179,28 @@
     }
   }
 
+  function drawPlayer() {
+    if (state.mode !== "playing") return;
+    ctx.save();
+    const px = player.x - player.w * 0.5;
+    const py = player.y;
+
+    // Obsidian explorer body
+    ctx.fillStyle = "#1b202c";
+    ctx.strokeStyle = player.onDangerLedge ? "#ff5238" : "#4de2e6";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(px, py, player.w, player.h, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing visor
+    ctx.fillStyle = player.onDangerLedge ? "#ff5238" : "#4de2e6";
+    const visorX = player.facing > 0 ? player.x + 1 : player.x - 9;
+    ctx.fillRect(visorX, py + 7, 8, 5);
+    ctx.restore();
+  }
+
   function render() {
     ctx.save();
     if (screenShakeEnabled && state.shake > 0.2) {
@@ -1023,6 +1211,7 @@
 
     drawBackground();
     drawPotentiometer();
+    drawPlayer();
     drawHeatBar();
     drawEffects();
 
