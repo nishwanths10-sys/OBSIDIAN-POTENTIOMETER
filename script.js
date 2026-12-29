@@ -98,11 +98,10 @@
   function refreshLevelCards() {
     levelCards.forEach((card) => {
       const reqStage = Number(card.dataset.stage) || 1;
-      const unlocked = unlockedMaxStage >= reqStage;
       const completed = unlockedMaxStage > reqStage;
-      card.disabled = !unlocked;
-      card.style.opacity = unlocked ? "1" : "0.4";
-      card.style.cursor = unlocked ? "pointer" : "not-allowed";
+      card.disabled = false;
+      card.style.opacity = "1";
+      card.style.cursor = "pointer";
       const meta = card.querySelector(".level-meta");
       if (meta) {
         if (!card.dataset.baseMeta) card.dataset.baseMeta = meta.textContent;
