@@ -16,6 +16,56 @@
   const finalBestEl = document.getElementById("finalBest");
   const finalStageEl = document.getElementById("finalStage");
 
+  // Menu navigation elements
+  const menuViews = document.querySelectorAll(".menu-view");
+  const levelsBtn = document.getElementById("levelsBtn");
+  const instructionsBtn = document.getElementById("instructionsBtn");
+  const settingsBtn = document.getElementById("settingsBtn");
+  const playSelectedBtn = document.getElementById("playSelectedBtn");
+  const menuReturnBtn = document.getElementById("menuReturnBtn");
+  const levelCards = document.querySelectorAll(".level-card");
+  const sfxToggle = document.getElementById("sfxToggle");
+  const shakeToggle = document.getElementById("shakeToggle");
+  const sensSlider = document.getElementById("sensSlider");
+
+  let selectedStartStage = 1;
+  let screenShakeEnabled = true;
+  let dialSensitivity = 1.0;
+
+  function showMenuView(viewId) {
+    menuViews.forEach((v) => v.classList.toggle("hidden", v.id !== viewId));
+  }
+
+  levelsBtn.addEventListener("click", () => showMenuView("menuLevels"));
+  instructionsBtn.addEventListener("click", () => showMenuView("menuInstructions"));
+  settingsBtn.addEventListener("click", () => showMenuView("menuSettings"));
+
+  document.querySelectorAll(".back-btn").forEach((btn) => {
+    btn.addEventListener("click", () => showMenuView(btn.dataset.back));
+  });
+
+  levelCards.forEach((card) => {
+    card.addEventListener("click", () => {
+      levelCards.forEach((c) => c.classList.remove("active"));
+      card.classList.add("active");
+      selectedStartStage = Number(card.dataset.stage) || 1;
+    });
+  });
+
+  sfxToggle.addEventListener("change", () => {
+    audio.enabled = sfxToggle.checked;
+    muteBtn.textContent = audio.enabled ? "SFX ON" : "SFX OFF";
+    if (!audio.enabled) audio.updateHum(false, 0, false, 0);
+  });
+
+  shakeToggle.addEventListener("change", () => {
+    screenShakeEnabled = shakeToggle.checked;
+  });
+
+  sensSlider.addEventListener("input", () => {
+    dialSensitivity = Number(sensSlider.value) || 1.0;
+  });
+
   // Dial arc geometry: 270 degrees from 135° to 405° (bottom-left to bottom-right)
   const ARC_START = Math.PI * 0.75;
   const ARC_SWEEP = Math.PI * 1.5;
@@ -107,6 +157,7 @@
 
   muteBtn.addEventListener("click", () => {
     audio.enabled = !audio.enabled;
+    sfxToggle.checked = audio.enabled;
     muteBtn.textContent = audio.enabled ? "SFX ON" : "SFX OFF";
     if (!audio.enabled) audio.updateHum(false, 0, false, 0);
   });
@@ -180,7 +231,7 @@
   function resetGame() {
     state.mode = "playing";
     state.score = 0;
-    state.stage = 1;
+    state.stage = selectedStartStage;
     state.combo = 1.0;
     state.lockTime = 0;
     state.dialValue = 0.5;
@@ -212,7 +263,14 @@
   }
 
   startBtn.addEventListener("click", startGame);
+  playSelectedBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  menuReturnBtn.addEventListener("click", () => {
+    state.mode = "menu";
+    gameOverOverlay.classList.add("hidden");
+    showMenuView("menuMain");
+    startOverlay.classList.remove("hidden");
+  });
 
   // Input state
   const keys = { left: false, right: false };
@@ -407,7 +465,7 @@
     }
 
     // Keyboard fine-tuning
-    const kbSpeed = 0.85;
+    const kbSpeed = 0.85 * dialSensitivity;
     if (keys.left) state.dialTarget = clamp01(state.dialTarget - kbSpeed * dt);
     if (keys.right) state.dialTarget = clamp01(state.dialTarget + kbSpeed * dt);
 
@@ -415,7 +473,7 @@
     state.dialValue += (state.dialTarget - state.dialValue) * Math.min(1, dt * 16);
 
     // Stage progression based on score
-    const newStage = 1 + Math.floor(state.score / 1200);
+    const newStage = selectedStartStage + Math.floor(state.score / 1200);
     if (newStage > state.stage) {
       state.stage = newStage;
       state.ripples.push({ r: radius * 0.6, alpha: 0.85, maxR: radius * 1.7, color: "#f5b041" });
@@ -782,7 +840,7 @@
 
   function render() {
     ctx.save();
-    if (state.shake > 0.2) {
+    if (screenShakeEnabled && state.shake > 0.2) {
       const sx = (Math.random() - 0.5) * state.shake;
       const sy = (Math.random() - 0.5) * state.shake;
       ctx.translate(sx, sy);

@@ -43,19 +43,84 @@
 
     <!-- Start / Menu overlay -->
     <div class="overlay" id="startOverlay">
-      <div class="panel">
-        <div class="emblem"></div>
-        <h1>OBSIDIAN <span>POTENTIOMETER</span></h1>
-        <p class="subtitle">
-          Tune the volcanic dial to keep the voltage needle locked inside the harmonic band.
-          Discharge stored energy before the core overloads.
-        </p>
-        <div class="controls-grid">
-          <div><kbd>Drag Dial</kbd> / <kbd>Wheel</kbd><span>Rotate</span></div>
-          <div><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><span>Fine Tune</span></div>
-          <div><kbd>Space</kbd> / <kbd>Click Core</kbd><span>Discharge</span></div>
+      <div class="panel menu-panel">
+        <!-- Main Menu View -->
+        <div class="menu-view" id="menuMain">
+          <div class="emblem"></div>
+          <h1>OBSIDIAN <span>POTENTIOMETER</span></h1>
+          <p class="subtitle">
+            Tune the volcanic dial to keep the voltage needle locked inside the harmonic band.
+          </p>
+          <div class="menu-actions">
+            <button id="startBtn" class="primary-btn" type="button">PLAY</button>
+            <button id="levelsBtn" class="menu-btn" type="button">LEVEL SELECTION</button>
+            <button id="instructionsBtn" class="menu-btn" type="button">INSTRUCTIONS</button>
+            <button id="settingsBtn" class="menu-btn" type="button">SETTINGS</button>
+          </div>
         </div>
-        <button id="startBtn" class="primary-btn" type="button">IGNITE CIRCUIT</button>
+
+        <!-- Level Selection View -->
+        <div class="menu-view hidden" id="menuLevels">
+          <h2 class="menu-title">LEVEL SELECTION</h2>
+          <p class="subtitle">Choose your starting quarry depth.</p>
+          <div class="level-grid" id="levelGrid">
+            <button class="level-card active" data-stage="1" type="button">
+              <span class="level-name">Basalt Vein</span>
+              <span class="level-meta">Stage 1 · Standard</span>
+            </button>
+            <button class="level-card" data-stage="3" type="button">
+              <span class="level-name">Obsidian Shelf</span>
+              <span class="level-meta">Stage 3 · Brisk</span>
+            </button>
+            <button class="level-card" data-stage="5" type="button">
+              <span class="level-name">Magma Conduit</span>
+              <span class="level-meta">Stage 5 · Intense</span>
+            </button>
+            <button class="level-card" data-stage="7" type="button">
+              <span class="level-name">Volcanic Core</span>
+              <span class="level-meta">Stage 7 · Extreme</span>
+            </button>
+          </div>
+          <div class="menu-footer">
+            <button class="menu-btn back-btn" data-back="menuMain" type="button">BACK</button>
+            <button id="playSelectedBtn" class="primary-btn" type="button">IGNITE</button>
+          </div>
+        </div>
+
+        <!-- Instructions View -->
+        <div class="menu-view hidden" id="menuInstructions">
+          <h2 class="menu-title">INSTRUCTIONS</h2>
+          <p class="subtitle">
+            Keep the needle inside the glowing harmonic band to build combo and charge the core.
+            Drifting outside raises thermal instability—at 100%, the housing overloads.
+          </p>
+          <div class="controls-grid">
+            <div><kbd>Drag Dial</kbd> / <kbd>Wheel</kbd><span>Rotate</span></div>
+            <div><kbd>←</kbd> <kbd>→</kbd> or <kbd>A</kbd> <kbd>D</kbd><span>Fine Tune</span></div>
+            <div><kbd>Space</kbd> / <kbd>Click Core</kbd><span>Discharge</span></div>
+          </div>
+          <button class="menu-btn back-btn" data-back="menuMain" type="button">BACK</button>
+        </div>
+
+        <!-- Settings View -->
+        <div class="menu-view hidden" id="menuSettings">
+          <h2 class="menu-title">SETTINGS</h2>
+          <div class="settings-list">
+            <label class="setting-row">
+              <span>Sound Effects</span>
+              <input type="checkbox" id="sfxToggle" checked />
+            </label>
+            <label class="setting-row">
+              <span>Screen Shake</span>
+              <input type="checkbox" id="shakeToggle" checked />
+            </label>
+            <label class="setting-row">
+              <span>Dial Sensitivity</span>
+              <input type="range" id="sensSlider" min="0.5" max="1.8" step="0.1" value="1.0" />
+            </label>
+          </div>
+          <button class="menu-btn back-btn" data-back="menuMain" type="button">BACK</button>
+        </div>
       </div>
     </div>
 
@@ -78,7 +143,10 @@
             <span class="value big cyan" id="finalStage">1</span>
           </div>
         </div>
-        <button id="restartBtn" class="primary-btn" type="button">RECALIBRATE</button>
+        <div class="menu-footer">
+          <button id="menuReturnBtn" class="menu-btn" type="button">MAIN MENU</button>
+          <button id="restartBtn" class="primary-btn" type="button">RECALIBRATE</button>
+        </div>
       </div>
     </div>
     </div>
