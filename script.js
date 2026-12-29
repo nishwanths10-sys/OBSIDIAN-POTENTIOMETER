@@ -308,16 +308,27 @@
     return {
       wallW,
       lavaTop: height - Math.max(44, height * 0.085),
-      platforms: [
-        // Safe platforms (upper-mid)
-        { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
-        { x: width - wallW * 0.85 - platW, y: height * 0.34, w: platW, h: 22, dangerous: false },
-        // Dangerous ledges (lower)
-        { x: wallW * 0.75, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
-        { x: width - wallW * 0.75 - platW * 1.1, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
-        // Center quarry bridge (safe)
-        { x: cx - 70, y: height * 0.78, w: 140, h: 20, dangerous: false },
-      ],
+      platforms:
+        state.stage >= 2
+          ? [
+              // Split quarry lanes (Left & Right lanes with center gap)
+              { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              { x: width - wallW * 0.85 - platW, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              { x: wallW * 0.75, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              { x: width - wallW * 0.75 - platW * 1.1, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              { x: cx - 155, y: height * 0.78, w: 105, h: 20, dangerous: false },
+              { x: cx + 50, y: height * 0.78, w: 105, h: 20, dangerous: false },
+            ]
+          : [
+              // Safe platforms (upper-mid)
+              { x: wallW * 0.85, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              { x: width - wallW * 0.85 - platW, y: height * 0.34, w: platW, h: 22, dangerous: false },
+              // Dangerous ledges (lower)
+              { x: wallW * 0.75, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              { x: width - wallW * 0.75 - platW * 1.1, y: height * 0.68, w: platW * 1.1, h: 26, dangerous: true },
+              // Center quarry bridge (safe)
+              { x: cx - 70, y: height * 0.78, w: 140, h: 20, dangerous: false },
+            ],
     };
   }
 
@@ -399,16 +410,17 @@
   }
 
   function updateWindAndToken(dt) {
-    // Periodic wind gusts
+    // Periodic wind gusts (stronger & tighter timing on Stage 2+)
+    const stageBoost = state.stage >= 2 ? 1 + (state.stage - 1) * 0.15 : 1;
     wind.gustTimer -= dt;
     if (wind.gustTimer <= 0) {
       if (wind.targetStrength > 0.15) {
         wind.targetStrength = 0.05;
-        wind.gustTimer = 2.8 + Math.random() * 2.5;
+        wind.gustTimer = (state.stage >= 2 ? 1.8 : 2.8) + Math.random() * 1.8;
       } else {
         wind.dir = Math.random() < 0.5 ? -1 : 1;
-        wind.targetStrength = 0.45 + Math.random() * 0.55;
-        wind.gustTimer = 3.2 + Math.random() * 2.4;
+        wind.targetStrength = Math.min(1.25, (0.45 + Math.random() * 0.5) * stageBoost);
+        wind.gustTimer = (state.stage >= 2 ? 2.4 : 3.2) + Math.random() * 1.8;
       }
     }
     wind.strength += (wind.targetStrength - wind.strength) * Math.min(1, dt * 2.2);
@@ -987,16 +999,17 @@
   }
 
   function updateWindAndToken(dt) {
-    // Periodic wind gusts
+    // Periodic wind gusts (stronger & tighter timing on Stage 2+)
+    const stageBoost = state.stage >= 2 ? 1 + (state.stage - 1) * 0.15 : 1;
     wind.gustTimer -= dt;
     if (wind.gustTimer <= 0) {
       if (wind.targetStrength > 0.15) {
         wind.targetStrength = 0.05;
-        wind.gustTimer = 2.8 + Math.random() * 2.5;
+        wind.gustTimer = (state.stage >= 2 ? 1.8 : 2.8) + Math.random() * 1.8;
       } else {
         wind.dir = Math.random() < 0.5 ? -1 : 1;
-        wind.targetStrength = 0.45 + Math.random() * 0.55;
-        wind.gustTimer = 3.2 + Math.random() * 2.4;
+        wind.targetStrength = Math.min(1.25, (0.45 + Math.random() * 0.5) * stageBoost);
+        wind.gustTimer = (state.stage >= 2 ? 2.4 : 3.2) + Math.random() * 1.8;
       }
     }
     wind.strength += (wind.targetStrength - wind.strength) * Math.min(1, dt * 2.2);
@@ -1489,6 +1502,19 @@
     ctx.shadowColor = state.inBand ? "#4de2e6" : "#f5b041";
     ctx.shadowBlur = state.inBand ? 22 : 12;
     ctx.stroke();
+
+    // Dual-target secondary harmonic marker on Stage 2+
+    if (state.stage >= 2) {
+      const mirrorCenter = 1 - state.targetCenter;
+      const mStart = ARC_START + clamp01(mirrorCenter - state.targetWidth * 0.35) * ARC_SWEEP;
+      const mEnd = ARC_START + clamp01(mirrorCenter + state.targetWidth * 0.35) * ARC_SWEEP;
+      ctx.beginPath();
+      ctx.arc(cx, cy, trackR, mStart, mEnd);
+      ctx.strokeStyle = "rgba(224, 90, 43, 0.75)";
+      ctx.shadowColor = "#e05a2b";
+      ctx.shadowBlur = 10;
+      ctx.stroke();
+    }
     ctx.restore();
 
     // Current dial position arc indicator
