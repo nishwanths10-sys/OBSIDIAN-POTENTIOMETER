@@ -66,7 +66,13 @@
   sfxToggle.addEventListener("change", () => {
     audio.enabled = sfxToggle.checked;
     muteBtn.textContent = audio.enabled ? "SFX ON" : "SFX OFF";
-    if (!audio.enabled) audio.updateHum(false, 0, false, 0);
+    if (!audio.enabled) {
+      audio.updateHum(false, 0, false, 0);
+      audio.updateWind(false, 0);
+    }
+    if (audio.bgmGain && audio.ctx) {
+      audio.bgmGain.gain.setTargetAtTime(audio.enabled ? 0.035 : 0, audio.ctx.currentTime, 0.08);
+    }
   });
 
   shakeToggle.addEventListener("change", () => {
@@ -124,6 +130,45 @@
       filter.connect(this.windGain);
       this.windGain.connect(this.ctx.destination);
       noise.start();
+
+      // Ambient volcanic background music pad
+      this.bgmOsc = this.ctx.createOscillator();
+      this.bgmGain = this.ctx.createGain();
+      this.bgmOsc.type = "sine";
+      this.bgmOsc.frequency.value = 55;
+      this.bgmGain.gain.value = this.enabled ? 0.035 : 0;
+      this.bgmOsc.connect(this.bgmGain);
+      this.bgmGain.connect(this.ctx.destination);
+      this.bgmOsc.start();
+    },
+    playJump() {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(420, now + 0.12);
+      gain.gain.setValueAtTime(0.08, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.14);
+    },
+    playStep() {
+      if (!this.ctx || !this.enabled) return;
+      const now = this.ctx.currentTime;
+      const osc = this.ctx.createOscillator();
+      const gain = this.ctx.createGain();
+      osc.type = "triangle";
+      osc.frequency.setValueAtTime(110, now);
+      gain.gain.setValueAtTime(0.025, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + 0.045);
+      osc.connect(gain);
+      gain.connect(this.ctx.destination);
+      osc.start(now);
+      osc.stop(now + 0.05);
     },
     updateWind(active, strength) {
       if (!this.ctx || !this.windGain) return;
@@ -207,7 +252,13 @@
     audio.enabled = !audio.enabled;
     sfxToggle.checked = audio.enabled;
     muteBtn.textContent = audio.enabled ? "SFX ON" : "SFX OFF";
-    if (!audio.enabled) audio.updateHum(false, 0, false, 0);
+    if (!audio.enabled) {
+      audio.updateHum(false, 0, false, 0);
+      audio.updateWind(false, 0);
+    }
+    if (audio.bgmGain && audio.ctx) {
+      audio.bgmGain.gain.setTargetAtTime(audio.enabled ? 0.035 : 0, audio.ctx.currentTime, 0.08);
+    }
   });
 
   // Viewport & sizing
@@ -583,6 +634,21 @@
     if (onDanger || token.y + token.r >= lavaTop) {
       token.safeTimer = 0;
       state.heat = Math.min(1, state.heat + 0.28);
+      // Glass shattering & lava splash particles
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 70 + Math.random() * 160;
+        state.particles.push({
+          x: token.x,
+          y: Math.min(token.y, lavaTop - 8),
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 40,
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+          size: 2.2 + Math.random() * 3,
+          color: token.y + token.r >= lavaTop ? "#ff7b3a" : "#8be9ff",
+        });
+      }
       state.floatingTexts.push({
         x: token.x,
         y: Math.min(token.y, lavaTop - 20),
@@ -630,6 +696,10 @@
     if (keys.jump && player.grounded) {
       player.vy = jumpVel;
       player.grounded = false;
+      audio.playJump();
+    }
+    if (player.grounded && Math.abs(player.vx) > 20 && Math.random() < 0.08) {
+      audio.playStep();
     }
 
     // Apply gravity
@@ -1250,6 +1320,21 @@
     if (onDanger || token.y + token.r >= lavaTop) {
       token.safeTimer = 0;
       state.heat = Math.min(1, state.heat + 0.28);
+      // Glass shattering & lava splash particles
+      for (let i = 0; i < 16; i++) {
+        const a = Math.random() * Math.PI * 2;
+        const spd = 70 + Math.random() * 160;
+        state.particles.push({
+          x: token.x,
+          y: Math.min(token.y, lavaTop - 8),
+          vx: Math.cos(a) * spd,
+          vy: Math.sin(a) * spd - 40,
+          life: 0.45 + Math.random() * 0.3,
+          maxLife: 0.75,
+          size: 2.2 + Math.random() * 3,
+          color: token.y + token.r >= lavaTop ? "#ff7b3a" : "#8be9ff",
+        });
+      }
       state.floatingTexts.push({
         x: token.x,
         y: Math.min(token.y, lavaTop - 20),
@@ -1297,6 +1382,10 @@
     if (keys.jump && player.grounded) {
       player.vy = jumpVel;
       player.grounded = false;
+      audio.playJump();
+    }
+    if (player.grounded && Math.abs(player.vx) > 20 && Math.random() < 0.08) {
+      audio.playStep();
     }
 
     // Apply gravity
