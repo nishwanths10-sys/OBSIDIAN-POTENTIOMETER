@@ -15,6 +15,12 @@
   const finalScoreEl = document.getElementById("finalScore");
   const finalBestEl = document.getElementById("finalBest");
   const finalStageEl = document.getElementById("finalStage");
+  const victoryOverlay = document.getElementById("victoryOverlay");
+  const victoryScoreEl = document.getElementById("victoryScore");
+  const victoryBestEl = document.getElementById("victoryBest");
+  const victoryPuzzlesEl = document.getElementById("victoryPuzzles");
+  const victoryMenuBtn = document.getElementById("victoryMenuBtn");
+  const victoryReplayBtn = document.getElementById("victoryReplayBtn");
 
   // Menu navigation elements
   const menuViews = document.querySelectorAll(".menu-view");
@@ -657,12 +663,20 @@
     }
     startOverlay.classList.add("hidden");
     gameOverOverlay.classList.add("hidden");
+    victoryOverlay.classList.add("hidden");
     resetGame();
   }
 
   startBtn.addEventListener("click", startGame);
   playSelectedBtn.addEventListener("click", startGame);
   restartBtn.addEventListener("click", startGame);
+  victoryReplayBtn.addEventListener("click", startGame);
+  victoryMenuBtn.addEventListener("click", () => {
+    state.mode = "menu";
+    victoryOverlay.classList.add("hidden");
+    showMenuView("menuMain");
+    startOverlay.classList.remove("hidden");
+  });
   menuReturnBtn.addEventListener("click", () => {
     state.mode = "menu";
     gameOverOverlay.classList.add("hidden");
@@ -1056,6 +1070,21 @@
     }
 
     audio.updateHum(true, state.dialValue, state.inBand, state.heat);
+
+    // Final Victory condition (Obsidian Master: reach Stage 10 or solve 5 puzzles)
+    if (state.stage >= 10 || puzzle.solvedCount >= 5) {
+      state.mode = "victory";
+      if (Math.floor(state.score) > bestScore) {
+        bestScore = Math.floor(state.score);
+        localStorage.setItem(BEST_KEY, String(bestScore));
+      }
+      victoryScoreEl.textContent = Math.floor(state.score).toLocaleString();
+      victoryBestEl.textContent = bestScore.toLocaleString();
+      victoryPuzzlesEl.textContent = String(puzzle.solvedCount);
+      victoryOverlay.classList.remove("hidden");
+      audio.playStageUp();
+      return;
+    }
 
     // Overload check
     if (state.heat >= 1) {
