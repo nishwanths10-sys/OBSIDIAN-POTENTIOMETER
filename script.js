@@ -1143,6 +1143,7 @@
     }
 
     // Check if dial needle is inside target harmonic band
+    const half = state.targetWidth * 0.5;
     const dist = Math.abs(state.dialValue - state.targetCenter);
     state.inBand = dist <= half;
 
