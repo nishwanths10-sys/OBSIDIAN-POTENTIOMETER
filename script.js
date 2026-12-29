@@ -345,14 +345,15 @@
     if (player.x < minX) player.x = minX;
     if (player.x > maxX) player.x = maxX;
 
-    // Ground & platform detection (one-way top landing)
+    // Ground & platform collision detection (AABB top-surface landing, S/Down to drop)
     player.grounded = false;
     player.onDangerLedge = false;
-    if (player.vy >= 0) {
+    if (player.vy >= 0 && !keys.down) {
       const currBottom = player.y + player.h;
+      const halfW = player.w * 0.45;
       for (const p of platforms) {
-        const withinX = player.x + player.w * 0.4 > p.x && player.x - player.w * 0.4 < p.x + p.w;
-        if (withinX && prevBottom <= p.y + 6 && currBottom >= p.y) {
+        const overlapsX = player.x + halfW > p.x && player.x - halfW < p.x + p.w;
+        if (overlapsX && prevBottom <= p.y + 8 && currBottom >= p.y) {
           player.y = p.y - player.h;
           player.vy = 0;
           player.grounded = true;
@@ -394,7 +395,7 @@
   });
 
   // Input state
-  const keys = { left: false, right: false, jump: false };
+  const keys = { left: false, right: false, jump: false, down: false };
   let isDragging = false;
 
   function clamp01(v) {
@@ -502,6 +503,7 @@
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = true;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = true;
     if (e.key === "ArrowUp" || e.key === "w" || e.key === "W") keys.jump = true;
+    if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = true;
     if (e.code === "Space") {
       if (state.mode === "playing") {
         e.preventDefault();
@@ -518,6 +520,7 @@
     if (e.key === "ArrowLeft" || e.key === "a" || e.key === "A") keys.left = false;
     if (e.key === "ArrowRight" || e.key === "d" || e.key === "D") keys.right = false;
     if (e.key === "ArrowUp" || e.key === "w" || e.key === "W" || e.code === "Space") keys.jump = false;
+    if (e.key === "ArrowDown" || e.key === "s" || e.key === "S") keys.down = false;
   });
 
   function updateHud() {
@@ -731,14 +734,15 @@
     if (player.x < minX) player.x = minX;
     if (player.x > maxX) player.x = maxX;
 
-    // Ground & platform detection (one-way top landing)
+    // Ground & platform collision detection (AABB top-surface landing, S/Down to drop)
     player.grounded = false;
     player.onDangerLedge = false;
-    if (player.vy >= 0) {
+    if (player.vy >= 0 && !keys.down) {
       const currBottom = player.y + player.h;
+      const halfW = player.w * 0.45;
       for (const p of platforms) {
-        const withinX = player.x + player.w * 0.4 > p.x && player.x - player.w * 0.4 < p.x + p.w;
-        if (withinX && prevBottom <= p.y + 6 && currBottom >= p.y) {
+        const overlapsX = player.x + halfW > p.x && player.x - halfW < p.x + p.w;
+        if (overlapsX && prevBottom <= p.y + 8 && currBottom >= p.y) {
           player.y = p.y - player.h;
           player.vy = 0;
           player.grounded = true;
